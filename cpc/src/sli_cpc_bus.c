@@ -72,7 +72,7 @@ static sl_status_t init_kernel(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg
   }
 
   const osMutexAttr_t ep_list_mutex_attr = {
-    .attr_bits = osMutexRecursive,
+    .attr_bits = osMutexRecursive | osMutexPrioInherit,
     .name = "CPC Endpoints List Lock",
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
     .cb_mem = &kernel->eps_list_mutex_cb[0],
@@ -84,7 +84,7 @@ static sl_status_t init_kernel(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg
   };
 
   const osMutexAttr_t transmit_queue_mutex_attr = {
-    .attr_bits = osMutexRecursive,
+    .attr_bits = osMutexRecursive | osMutexPrioInherit,
     .name = "CPC Transmit Queue Lock",
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
     .cb_mem = &kernel->transmit_queue_mutex_cb[0],
