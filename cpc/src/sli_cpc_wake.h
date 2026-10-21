@@ -33,11 +33,14 @@
 
 #include <stdbool.h>
 
+#if defined(SL_COMPONENT_CATALOG_PRESENT)
+#include "sl_component_catalog.h"
+#endif
+#include "sl_cpc_config.h"
+
 #include "sl_status.h"
 
 #include "sli_cpc_types.h"
-
-#include "sl_component_catalog.h"
 
 #if defined(SL_CATALOG_CPC_NG_SLEEPY_REMOTE_PRESENT) || defined(SL_CATALOG_CPC_NG_PM_RUNTIME_PRESENT)
 #include "sl_cpc_wake.h"
