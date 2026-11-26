@@ -93,6 +93,7 @@ typedef struct {
 /***************** Host SDK frames — command IDs ******************************/
 /******************************************************************************/
 
+#define SLI_WIFI_REQ_NWP_INIT                     0x0D
 #define SLI_WIFI_CMD_BOOTCONFIG                   0x10
 #define SLI_WIFI_CMD_OPERMODE                     SLI_WIFI_CMD_BOOTCONFIG
 #define SLI_WIFI_CMD_BAND                         0x11
@@ -119,6 +120,7 @@ typedef struct {
 #define SLI_WIFI_CMD_HT_CAPABILITIES              0x6D
 #define SLI_WIFI_CMD_REJOIN_PARAMS                0x6F
 #define SLI_WIFI_CMD_WPS_METHOD                   0x72
+#define SLI_WIFI_CMD_GET_SCHEDULED_TRX_RESPONSE   0x77
 #define SLI_WIFI_CMD_DMP_CONFIGURATION            0x78
 #define SLI_WIFI_CMD_SET_TRANSCEIVER_CHANNEL      0x7A
 #define SLI_WIFI_CMD_TX_TEST_MODE                 0x7C
@@ -181,22 +183,19 @@ typedef struct {
  */
 
 /// Macros related to @c vif_type
-#define SLI_NWP_OP_ACCESS_POINT  0x0 ///< Wi-Fi access point mode
-#define SLI_NWP_OP_STATION       0x1 ///< Wi-Fi station mode
-#define SLI_NWP_OP_P2P_GO        0x2 ///< Wi-Fi P2P group owner mode
-#define SLI_NWP_OP_P2P_CLIENT    0x3 ///< Wi-Fi P2P client mode
-#define SLI_NWP_OP_TRANSCEIVER   0x7 ///< Wi-Fi transceiver mode
-#define SLI_NWP_OP_TRANSMIT_TEST 0x8 ///< Wi-Fi transmit test mode
-#define SLI_NWP_OP_CONCURRENT    0x9 ///< Wi-Fi concurrent mode
+#define SLI_VIF_TYPE_AP            0 ///< Wi-Fi access point mode
+#define SLI_VIF_TYPE_STA           1 ///< Wi-Fi station mode
+#define SLI_VIF_TYPE_WFD_GO        2 ///< Wi-Fi Direct group owner mode
+#define SLI_VIF_TYPE_WFD_CLIENT    3 ///< Wi-Fi Direct client mode
+#define SLI_VIF_TYPE_TRANSCEIVER   7 ///< Wi-Fi transceiver mode
+#define SLI_VIF_TYPE_TRANSMIT_TEST 8 ///< Wi-Fi transmit test mode
+#define SLI_VIF_TYPE_CONCURRENT    9 ///< Wi-Fi concurrent mode
 
 /************ Feature bitmaps *********/
 
 /* Feature bitmap (feature_bit_map) */
-#define SL_WIFI_FEAT_SECURITY_OPEN        BIT(0) ///< Used in management interface only; Reserved
-#define SL_WIFI_FEAT_SECURITY_PSK         BIT(1) ///< Used in management interface only; Reserved
 #define SL_WIFI_FEAT_AGGREGATION          BIT(2) ///< Supports AMPDU for both TX and RX
 #define SL_WIFI_FEAT_WPS_DISABLE          BIT(7) ///< Used in management interface only
-#define SL_WIFI_FEAT_EAP_LEAP_IN_COEX     BIT(8) ///< Used in management interface only
 #define SL_WIFI_FEAT_HIDE_PSK_CREDENTIALS BIT(9) ///< Used in management interface only
 #define SL_WIFI_FEAT_TRANSCEIVER_MAC_PEER_DS_SUPPORT \
   BIT(13) /* Enables support to store peer information in the MAC layer in Transceiver mode of operation */
@@ -207,8 +206,6 @@ typedef struct {
 #define SL_WIFI_TCP_IP_FEAT_EXTENSION_VALID BIT(31) /* This bit indicates the @c ext_tcp_ip_feature_bit_map is valid */
 
 /* Custom feature bitmap (custom_feature_bit_map) */
-/// When enabled, the AP is created in hidden mode (SSID is not broadcasted)
-#define SL_WIFI_CUSTOM_FEAT_AP_IN_HIDDEN_MODE BIT(5)
 /// Enables scanning of DFS channels in the 5 GHz band (STA only)
 /// Used in management interface for validation only
 #define SL_WIFI_CUSTOM_FEAT_DFS_CHANNEL_SUPPORT BIT(8)
@@ -232,33 +229,17 @@ typedef struct {
 /// Used in management interface only
 #define SL_WIFI_EXT_FEAT_RSA_KEY_WITH_4096_SUPPORT BIT(1)
 #define SL_WIFI_EXT_FEAT_PREAUTH_SUPPORT_ENABLE    BIT(5)
-/// Activates support for 802.11R (Fast BSS Transition) Over The Air Roaming
-/// Used in management interface only
-#define SL_WIFI_EXT_FEAT_ENABLE_11R_OTA BIT(11)
-///< Used in management interface only
-#define SL_WIFI_EXT_FEAT_IEEE_80211J BIT(12)
 /// Enable 802.11W protocol.
 #define SL_WIFI_EXT_FEAT_IEEE_80211W BIT(13)
-/// Enable 802.11R Over the Distribution System Roaming
-/// Used in management interface only
-#define SL_WIFI_EXT_FEAT_ENABLE_11R_ODS BIT(16)
 /// Disable the WoWLAN (Wake-on-Wireless-LAN) feature.
 #define SL_WIFI_EXT_FEAT_WOWLAN_DISABLE BIT(17)
 /// Used in management interface only; Never set
 #define SL_WIFI_EXT_FEAT_ENABLE_GTK_REKEY_DATA BIT(17)
-/// Disable auto correction of XTAL (40 MHz crystal)
-#define SL_WIFI_EXT_FEAT_DISABLE_XTAL_CORRECTION BIT(18)
-#define SL_WIFI_EXT_FEAT_XTAL_CLK_ENABLE         (BIT(23) | BIT(22))
-#define SL_WIFI_EXT_FEAT_BATTERY_VOLTAGE_0       BIT(25)
-#define SL_WIFI_EXT_FEAT_BATTERY_VOLTAGE_1       BIT(26)
-#define SL_WIFI_EXT_FEAT_PIN_SELECT_BIT_LOCATION 29
 
 /* Extended TCP/IP feature bitmap (ext_tcp_ip_feature_bit_map) */
 #define SL_WIFI_CONFIG_FEAT_EXTENSION_VALID BIT(31) ///< This bit indicates the @c config_feature_bit_map is valid
 
 /* Config feature bitmap (config_feature_bit_map) */
-/// Selects the GPIO for wakeup indication to the host
-#define SL_WIFI_FEAT_SLEEP_GPIO_SEL_BITMAP BIT(0)
 /// Enables TLS version 1.0 for enterprise security
 /// Used in management interface only; Reserved
 #define SL_WIFI_FEAT_EAP_TLS_V1P0 BIT(14)
@@ -410,8 +391,7 @@ typedef struct {
 
 /// Extended scan command request structure
 typedef struct {
-  sli_wifi_request_scan_t scan_req;           ///< Scan request parameters from Host SDK
-  uint8_t set_scan_channel_bitmask_from_user; ///< Reserved
+  sli_wifi_request_scan_t scan_req;          ///< Scan request parameters from Host SDK
   uint8_t bssid[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< Optional BSSID filter when @c SLI_WIFI_FEATURE_BSSID_BASED_SCAN is set
 } sli_mgmtif_request_scan_t;
 
@@ -475,15 +455,12 @@ typedef struct {
  */
 
 /// Join Feature Bitmap related macros
-/// To enable b/g only mode in station mode (used in NWP only)
-#define SL_WIFI_JOIN_FEAT_STA_BG_ONLY_MODE_ENABLE (1U << 0)
 /// SDK-MGMTIF: Take listen interval from join command
 /// HOST-NWP: Reserved
 #define SL_WIFI_JOIN_FEAT_LISTEN_INTERVAL_VALID (1U << 1)
 /// SDK-MGMTIF: Reserved
 /// HOST-NWP: To enable quick join feature
-#define SL_WIFI_JOIN_FEAT_QUICK_JOIN    (1U << 2)
-#define SL_WIFI_JOIN_FEAT_CCXV2_FEATURE (1U << 3) ///< Reserved
+#define SL_WIFI_JOIN_FEAT_QUICK_JOIN (1U << 2)
 /// SDK-MGMTIF: To connect to AP based on BSSID together with configured SSID
 /// HOST-NWP: Reserved
 #define SL_WIFI_JOIN_FEAT_BSSID_BASED (1U << 4)
@@ -537,99 +514,37 @@ typedef struct {
 /// Supported rates of scanned AP (carried on sta_ext_info)
 typedef struct {
   uint8_t rates_len;                     ///< Supported Rates IE length
-  uint8_t rates_eid;                     ///< Reserved
   uint8_t rates[SLI_WIFI_RATES_LEN];     ///< Supported Rates
   uint8_t ext_rates_len;                 ///< Extended Supported Rates IE length
   uint8_t ext_rates[SLI_WIFI_RATES_LEN]; ///< Extended Supported Rates
-} sli_wifi_supported_rates_t;
+} __attribute__((packed)) sli_wifi_supported_rates_t;
 
-#define SLI_WIFI_OUI_LEN          3
-#define SLI_WIFI_GEN_IE_LEN       100
-#define SLI_WIFI_WMM_AC_Q_MAX_IDX 4 ///< WMM AC queues max index
-
-/// Per-AC WMM parameters of scanned AP (carried on sta_ext_info)
-typedef struct {
-  uint8_t aifsn : 4;   ///< Arbitration Inter-Frame Space Number (AIFSN).
-  uint8_t acm : 1;     ///< Reserved
-  uint8_t aci : 2;     ///< Reserved
-  uint8_t res : 1;     ///< Reserved
-  uint8_t ECW_min : 4; ///< Minimum contention window size exponent.
-  uint8_t ECW_max : 4; ///< Maximum contention window size exponent.
-  uint16_t txop;       ///< TXOP limit
-} sli_wifi_wmm_info_t;
-
-/// Vendor WMM information of scanned AP (carried on sta_ext_info)
-typedef struct {
-  uint8_t oui_subtype;                                     ///< WMM OUI subtype
-  uint8_t version;                                         ///< WMM version
-  uint8_t ac_info;                                         ///< QoS Info field
-  uint8_t reserved;                                        ///< Reserved
-  sli_wifi_wmm_info_t ac_param[SLI_WIFI_WMM_AC_Q_MAX_IDX]; ///< Per-AC WMM parameters
-} sli_wifi_vendor_wmm_data_t;
-
-/// Vendor HT information of scanned AP (carried on sta_ext_info)
-typedef struct {
-  uint8_t payload[SLI_WIFI_GEN_IE_LEN]; ///< Vendor HT IE body after OUI header
-} sli_wifi_vendor_ht_data_t;
-
-/// Vendor IE information from scanned AP (carried on sta_ext_info)
-typedef struct {
-  uint8_t eid;                   ///< Element ID
-  uint8_t eid_len;               ///< Element length
-  uint8_t oui[SLI_WIFI_OUI_LEN]; ///< Vendor OUI
-  uint8_t oui_type;              ///< OUI type
-  union {
-    sli_wifi_vendor_wmm_data_t wmm; ///< WMM vendor IE body
-    sli_wifi_vendor_ht_data_t ht;   ///< Vendor HT IE body
-  };
-} sli_wifi_vendor_ie_t;
-
-#define SLI_WIFI_HT_IE_LEN      28
-#define SLI_WIFI_TSF_WORD_COUNT 4
+#define SLI_WIFI_HT_IE_LEN 28
 
 /// Selected-AP scan information (carried on sta_ext_info)
 typedef struct {
-  uint8_t channel_num;                       ///< Operating channel
-  uint8_t sec_mode;                          ///< Derived security mode
-  uint8_t ssid[SLI_WIFI_SSID_LEN];           ///< SSID
-  uint8_t bssid[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< BSSID
-  uint8_t snr;                               ///< Reserved
-  uint8_t reserved;                          ///< Reserved
-  /// Do not interchange/move the above fields
-  uint16_t timestamp[SLI_WIFI_TSF_WORD_COUNT]; ///< Reserved
-  uint16_t beacon_interval;                    ///< Beacon interval (TUs)
-  uint16_t capability_info;                    ///< Capability Information
-  uint8_t ssid_len;                            ///< SSID length
-  sli_wifi_supported_rates_t supported_rates;  ///< Supported / extended rates
-  uint8_t atim_window;                         ///< Reserved
-  uint8_t phy_param_len;                       ///< Reserved
-  uint8_t phy_param[3];                        ///< Reserved
-  uint8_t enc_mode;                            ///< Encryption mode
-  uint8_t enc_mode_bkp;                        ///< Reserved
-  sli_wifi_vendor_ie_t vendor_ie;              ///< Vendor / WMM / HT generic IE
-  uint8_t ht_oper_ie[SLI_WIFI_HT_IE_LEN];      ///< Reserved
-  uint8_t ht_cap_ie[SLI_WIFI_HT_IE_LEN];       ///< HT Capabilities IE
-  uint8_t ht_oper_present;                     ///< Reserved
-  uint8_t ht_cap_present;                      ///< HT Capabilities IE present
-  uint8_t capable_11n;                         ///< 11n capable flag
-  uint8_t qos_enable;                          ///< QoS / WMM associated
-  uint8_t wmm_ps_enable;                       ///< Reserved
-  uint16_t group_cipher;                       ///< Group cipher
-  uint8_t vht_capable;                         ///< VHT capable flag
-  uint8_t he_capable;                          ///< HE capable flag
-  uint8_t mfpc;                                ///< Management Frame Protection Capable
-} sli_wifi_scan_result_t;
+  uint8_t channel_num;                        ///< Operating channel
+  uint8_t sec_mode;                           ///< Derived security mode
+  uint8_t ssid[SLI_WIFI_SSID_LEN];            ///< SSID
+  uint8_t bssid[SL_WIFI_MAC_ADDRESS_LENGTH];  ///< BSSID
+  uint16_t beacon_interval;                   ///< Beacon interval (TUs)
+  uint16_t capability_info;                   ///< Capability Information
+  uint8_t ssid_len;                           ///< SSID length
+  sli_wifi_supported_rates_t supported_rates; ///< Supported / extended rates
+  uint8_t enc_mode;                           ///< Encryption mode
+  uint8_t enc_mode_bkp;                       ///< SDK-MGMTIF: Reserved
+                                              ///< HOST-NWP: Stores original AP enc_mode to indicate downstream MIC
+                                              ///< failures to supplicant.
+  uint8_t ht_cap_ie[SLI_WIFI_HT_IE_LEN];      ///< HT Capabilities IE used for auto rate config in NWP
+  uint8_t ht_cap_present;                     ///< HT Capabilities IE present
+  uint8_t qos_enable;                         ///< QoS / WMM associated
+  uint16_t group_cipher;                      ///< Group cipher
+  uint8_t vht_capable;                        ///< VHT capable flag; used for  auto rate config, assoc IE construction
+  uint8_t he_capable;                         ///< HE capable flag
+  uint8_t mfpc;                               ///< Management Frame Protection Capable
+} __attribute__((packed)) sli_wifi_scan_result_t;
 
 #define SLI_WIFI_COUNTRY_TRIPLET_MAX 30
-
-/// Mobility Domain IE of scanned AP (carried on sta_ext_info)
-/// @note Aligned with IEEE 802.11-2024 Mobility Domain element (MDIE) format.
-typedef struct {
-  uint8_t eid;               ///< Element ID
-  uint8_t len;               ///< Element length
-  uint8_t mdid[2];           ///< Mobility Domain Identifier
-  uint8_t ft_cap_and_policy; ///< FT capability and policy
-} __attribute__((packed)) sli_wifi_mobility_domain_ie_t;
 
 /// Country IE subband triplet information (carried on sta_ext_info)
 typedef struct {
@@ -639,7 +554,7 @@ typedef struct {
 } __attribute__((packed)) sli_wifi_country_subband_triplet_t;
 
 /// Country IE information of scanned AP (carried on sta_ext_info)
-/// @note Aligned with IEEE 802.11-2024 Country element format.
+/// @note Used only for ACx mode.
 /// @note Reserved - not filled by management interface.
 typedef struct {
   uint8_t country_ie_found;                           ///< Non-zero if Country IE is present
@@ -658,12 +573,11 @@ typedef struct {
 } __attribute__((packed)) sli_wifi_mbssid_info_t;
 
 /**
- * @brief STA JOIN scanned AP information filled by management interface
+ * @brief Curated information from AP selected for STA join; filled by management interface
  * @note Carried on trailing sta_ext_info field in STA mode
  */
 typedef struct {
-  sli_wifi_scan_result_t scan_result;   ///< Selected AP scan summary
-  sli_wifi_mobility_domain_ie_t mdie;   ///< Reserved
+  sli_wifi_scan_result_t scan_result;   ///< Carries selective information from parsed AP scan results
   sli_wifi_country_info_t country_info; ///< Reserved
   sli_wifi_mbssid_info_t mbssid_params; ///< MBSSID parameters
   uint8_t ap_rrm_capable;               ///< AP RRM capable flag
@@ -679,8 +593,8 @@ typedef struct {
 
 /// Extended join information
 typedef struct {
-  uint8_t vif_type;   ///< VIF type for this JOIN (@c SLI_NWP_OP_STATION / @c SLI_NWP_OP_ACCESS_POINT)
-  uint8_t ap_channel; ///< Channel for AP mode start
+  uint8_t vif_type;                          ///< VIF type for this JOIN (@c SLI_VIF_TYPE_STA / @c SLI_VIF_TYPE_AP)
+  uint8_t ap_channel;                        ///< Channel for AP mode start
   uint8_t bssid[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< Reserved
   uint8_t wps_session;                       ///< WPS session flag
   uint8_t sae_pmksa_caching;                 ///< SAE PMKSA caching flag
@@ -736,6 +650,10 @@ typedef struct {
  *     interface.
  *     @ref sli_mgmtif_network_params_host_t; Sent from management interface
  *     to Host SDK.
+ *
+ * @note Management interface clears sensitive PSK data before giving network
+ *       params to host if SL_WIFI_FEAT_HIDE_PSK_CREDENTIALS is enabled in
+ *       feature_bit_map of @ref sl_wifi_system_boot_configuration_t.
  */
 
 /// Wi-Fi connection state
@@ -761,7 +679,7 @@ typedef struct {
   uint16_t connection_type;        ///< Wi-Fi connection type
   uint8_t security_type;           ///< Security mode used by the STA to connect to the AP. See @c sl_wifi_security_t
   uint8_t channel_no; ///< Channel number of connected AP; Valid channel range: 1–14 for 2.4 GHz and 36–165 for 5 GHz.
-  uint8_t psk[SLI_WIFI_PSK_LEN];             ///< PSK
+  uint8_t psk[SLI_WIFI_PSK_LEN];             ///< PSK used for the connection to AP
   uint8_t bssid[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< BSSID address of connected AP
   uint8_t sta_wireless_mode;                 ///< Station Wireless Mode
 } sli_mgmtif_network_params_nwp_t;
@@ -769,7 +687,7 @@ typedef struct {
 typedef struct {
   uint8_t wlan_connection_state; ///< Wi-Fi connection state
   uint8_t channel_no; ///< Channel number of connected AP; Valid range is 1-14 for 2.4 GHz band, 36-165 for 5GHz band
-  uint8_t psk[SLI_WIFI_PSK_LEN];                ///< PSK
+  uint8_t psk[SLI_WIFI_PSK_LEN];                ///< PSK used for the connection to AP
   uint8_t mac_addr[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< Device MAC address; Filled in management interface
   uint8_t ssid[SLI_WIFI_SSID_LEN];              ///< SSID of connected access point
   uint16_t connection_type;                     ///< Wi-Fi connection type
@@ -789,13 +707,13 @@ typedef struct {
  * UMAC tears down the connection to the AP if STA is in connected state. In AP
  * mode, UMAC triggers a disconnection if the client specified by
  * @c client_mac_address in the payload is connected to the AP.
- * Management interface extends the Host SDK request to
- * @ref sli_mgmtif_disconnect_req_t (adds origin flags) before forwarding to NWP.
+ * Management interface extends the Host SDK payload by adding the origin of the
+ * request in @ref sli_mgmtif_disconnect_req_t before forwarding to NWP.
  * NWP uses @c mode_flag to select STA vs AP handling.
  *
  * - Request payload:
  *   @ref sli_wifi_disassociation_request_t; Sent from Host SDK to management
- *   interface (first 8 bytes of the management-to-NWP payload).
+ *   interface.
  *   @ref sli_mgmtif_disconnect_req_t; Sent from management interface to NWP.
  *
  * - Response:
@@ -1005,7 +923,8 @@ typedef struct {
                                    ///< downstream processing of SLI_WIFI_CMD_JOIN.
                                    ///< HOST-NWP: Reserved
   uint16_t beacon_interval;        ///< Beacon interval of the access point in time units (1 TU = 1024 microseconds).
-  uint16_t dtim_period;            ///< DTIM period of the access point
+  uint8_t dtim_period;             ///< DTIM period of the access point
+  uint8_t reserved;                ///< Reserved
   uint8_t options;                 ///< Bitmap controlling AP keep alive type, and Hidden SSID dynamic configurability.
   uint8_t ap_keepalive_period;     ///< Keep alive time after which AP will disconnect the station if there are no
                                    ///< wireless exchanges from station to AP.
@@ -1015,7 +934,8 @@ typedef struct {
 /// AP configuration request passed to NWP.
 /// This contains a subset of the data received from the user in sli_wifi_ap_config_request_t.
 typedef struct {
-  uint16_t dtim_period;        ///< DTIM period of the access point
+  uint8_t dtim_period;         ///< DTIM period of the access point
+  uint8_t reserved;            ///< Reserved
   uint16_t beacon_interval;    ///< Beacon interval of the access point in time units (1 TU = 1024 microseconds).
   uint16_t channel;            ///< Channel number of the access point; zero requests ACS.
   uint16_t max_sta_support;    ///< Number of clients supported. Default: @c SLI_WIFI_AP_SUPPORTED_STATIONS_DEFAULT
@@ -1104,6 +1024,7 @@ typedef struct {
  *       the active session
  *     - @c SLI_STATUS_TWT_TEARDOWN_ERR_NOACTIVE_SESS - Teardown requested with no active
  *       TWT session
+ *     - @c SLI_STATUS_INVALID_CONFIG_RANGE_PROVIDED - A TWT parameter does not fit its field
  *   - Response payload:
  *     - None
  *
@@ -1140,17 +1061,16 @@ typedef struct {
 #define SLI_WIFI_TWT_IMPLICIT_DISABLED 0
 #define SLI_WIFI_TWT_IMPLICIT_ENABLED  1
 
-/// Valid range for un_announced_twt
-#define SLI_WIFI_TWT_UNANNOUNCED_TWT_DISABLED 0
-#define SLI_WIFI_TWT_UNANNOUNCED_TWT_ENABLED  1
+/// Valid range for flow_type (un_announced_twt)
+#define SLI_WIFI_TWT_FLOW_TYPE_ANNOUNCED   0
+#define SLI_WIFI_TWT_FLOW_TYPE_UNANNOUNCED 1
 
 /// Valid range for triggered_twt
 #define SLI_WIFI_TWT_TRIG_TWT_FRAME_IN_TSP_DISABLED 0
 #define SLI_WIFI_TWT_TRIG_TWT_FRAME_IN_TSP_ENABLED  1
 
-/// Negotiation type (negotiation_type)
+/// Negotiation Type. Only individual TWT is supported.
 #define SLI_WIFI_TWT_NEG_TYPE_INDIVIDUAL 0 ///< Individual TWT
-#define SLI_WIFI_TWT_NEG_TYPE_BROADCAST  1 ///< Broadcast TWT
 
 /// TWT session flow id
 #define SLI_WIFI_TWT_FLOW_ID_MIN         0    ///< Minimum TWT session flow id
@@ -1176,10 +1096,11 @@ typedef struct {
 #define SLI_WIFI_TWT_REQ_TYPE_SUGGEST   1 ///< Suggest TWT
 #define SLI_WIFI_TWT_REQ_TYPE_DEMAND    2 ///< Demand TWT
 #define SLI_WIFI_TWT_REQ_TYPE_GROUPING  3 ///< Reserved
-#define SLI_WIFI_TWT_REQ_TYPE_ACCEPT    4 ///< Reserved
-#define SLI_WIFI_TWT_REQ_TYPE_ALTERNATE 5 ///< Reserved
-#define SLI_WIFI_TWT_REQ_TYPE_DICTATE   6 ///< Reserved
-#define SLI_WIFI_TWT_REQ_TYPE_REJECT    7 ///< Reserved
+#define SLI_WIFI_TWT_REQ_TYPE_ACCEPT    4 ///< Reserved; Used internally only
+#define SLI_WIFI_TWT_REQ_TYPE_ALTERNATE 5 ///< Reserved; Used internally only
+#define SLI_WIFI_TWT_REQ_TYPE_DICTATE   6 ///< Reserved; Used internally only
+#define SLI_WIFI_TWT_REQ_TYPE_REJECT    7 ///< Reserved; Used internally only
+#define SLI_WIFI_TWT_REQ_TYPE_MAX       SLI_WIFI_TWT_REQ_TYPE_REJECT
 
 /// Wake duration unit (wake_duration_unit)
 #define SLI_WIFI_TWT_WAKE_DURATION_UNIT_256US  0 ///< Wake duration unit of 256 microseconds
@@ -1203,7 +1124,7 @@ typedef struct {
                             ///< Currently, explicit TWT is not allowed
   uint8_t un_announced_twt; ///< If enabled (1), STA does not announce wake-up via PS-POLL or UAPSD trigger frames
   uint8_t triggered_twt;    ///< If enabled (1), at least one trigger frame is included in the TWT Service Period(TSP)
-  uint8_t negotiation_type; ///< Negotiation type
+  uint8_t negotiation_type; ///< Negotiation Type. Must be @c SLI_WIFI_TWT_NEG_TYPE_INDIVIDUAL
   uint8_t twt_channel;      ///< Reserved
   uint8_t twt_protection;   ///< Reserved
   uint8_t twt_flow_id;      ///< TWT session flow id.
@@ -1396,12 +1317,22 @@ typedef struct {
  *   - Returns a response immediately.
  *   - Status is filled in host-descriptor; @c 0 on success.
  *   - Response payload:
- *     - @ref sli_wifi_wmm_info_t[SLI_WIFI_WMM_AC_Q_MAX_IDX] where index values are
+ *     - @ref sli_wifi_wmm_info_t array where index values are
  *       0 - Best Effort, 1 - Background, 2 - Video and 3 - Voice.
  *       Sent from NWP to Host SDK.
- *
- * @note Host SDK currently does not support this frame.
  */
+
+#define SLI_WIFI_WMM_AC_Q_MAX_IDX 4 ///< WMM AC queues max index
+
+typedef struct {
+  uint8_t aifsn : 4;   ///< Arbitration Inter-Frame Space Number (AIFSN).
+  uint8_t acm : 1;     ///< Reserved
+  uint8_t aci : 2;     ///< Reserved
+  uint8_t res : 1;     ///< Reserved
+  uint8_t ECW_min : 4; ///< Minimum contention window size exponent.
+  uint8_t ECW_max : 4; ///< Maximum contention window size exponent.
+  uint16_t txop;       ///< TXOP limit
+} sli_wifi_wmm_info_t;
 
 /************ SLI_WIFI_CMD_GAIN_TABLE (0x47) **********************************/
 /**
@@ -1453,16 +1384,17 @@ typedef struct {
  *   - None
  *
  * - Response:
- *   - Immediate success or failure / deferred success or failure response
+ *   - Immediate failure response when station is in disconnected state.
+ *   - Deferred success or failure response on getting TSF from LMAC.
  *   - Status is filled in host-descriptor; @c 0 on success, error
  *     code otherwise.
  *   - Possible error codes:
- *     - @c SLI_STATUS_INVALID_STATION_TSF - TSF value is invalid or STA is not
- *       connected.
+ *     - @c SLI_STATUS_INVALID_STATION_TSF - STA is not in connected state or
+ *       invalid TSF value received from LMAC.
  *   - Response payload:
- *     @ref sl_wifi_tsf64_t; Sent from NWP to Host SDK.
+ *     @ref sl_wifi_tsf64_t; Sent from NWP to Host SDK on success.
  *
- * @note Management interface currently does not support this frame.
+ * @note This frame is not yet supported (dropped in host management interface).
  */
 
 /// Wi-Fi station TSF (Timing Synchronization Function) structure
@@ -1580,11 +1512,11 @@ typedef struct {
 
 /************ SLI_WIFI_CMD_HT_CAPABILITIES (0x6D) *****************************/
 /**
- * @brief Enable/disable HT capabilities
+ * @brief Configures HT (11n) capabilities in AP mode
  *
  * @description
- * Consumed by UMAC (Connection Manager - AP FSM) to configure HT
- * capabilities used in AP management frames.
+ * Consumed by UMAC (Connection Manager - AP FSM) to configure HT capabilities
+ * of the AP.
  *
  * - Request payload:
  *   @ref sli_wifi_request_ap_high_throughput_capability_t; Sent from Host SDK
@@ -1597,7 +1529,7 @@ typedef struct {
  *   - Possible error codes:
  *     - @c SLI_STATUS_HT_CAPABILITIES_NOT_SUPPORTED - HT capability is not
  *       supported or one or more HT capabilities specified in @c ht_caps_bitmap
- *       are not supported
+ *       are not supported.
  *   - Response payload:
  *     - None
  */
@@ -1619,7 +1551,7 @@ typedef struct {
 
 /// High throughput capability enable payload
 typedef struct {
-  uint16_t mode_11n_enable; ///< 11n mode enable
+  uint16_t mode_11n_enable; ///< Enable / disable 11n mode
   uint16_t ht_caps_bitmap;  ///< HT capability bitmap; Aligned with IEEE 802.11-2024
 } sli_wifi_request_ap_high_throughput_capability_t;
 
@@ -1628,8 +1560,9 @@ typedef struct {
  * @brief Configure STA rejoin parameters
  *
  * @description
- * Consumed by UMAC (Connection Manager - STA FSM) to configure rejoin related
- * configurations in STA mode.
+ * Consumed by UMAC (Connection Manager - STA FSM) and management interface to
+ * configure rejoin related configurations in STA mode.
+ *
  * - Request payload:
  *   @ref sli_wifi_rejoin_params_t; Sent from Host SDK to management interface
  *
@@ -1658,14 +1591,12 @@ typedef struct {
 
 /// Rejoin parameters
 typedef struct {
-  uint32_t max_retry_attempts;      ///< SDK-MGMTIF: Maximum number of rejoin retries before join failure.
-                                    ///< HOST-NWP: Reserved.
-  int32_t scan_interval;            ///< SDK-MGMTIF: Scan interval between rejoin retries(seconds).
-                                    ///< HOST-NWP: Reserved.
-  int32_t beacon_missed_count;      ///< SDK-MGMTIF: Forwarded to NWP.
-                                    ///< HOST-NWP: Reserved.
-                                    ///< default @c SLI_WIFI_MAX_BEACON_MISSED_COUNT.
-  uint32_t first_time_retry_enable; ///< SDK-MGMTIF: Enables retry for the first join attempt.
+  uint32_t max_retry_attempts; ///< SDK-MGMTIF: Maximum number of rejoin retry attempts before indicating join failure.
+                               ///< HOST-NWP: Reserved.
+  int32_t scan_interval;       ///< SDK-MGMTIF: Scan interval between rejoin retries (seconds).
+                               ///< HOST-NWP: Reserved.
+  int32_t beacon_missed_count; ///< Reserved
+  uint32_t first_time_retry_enable; ///< SDK-MGMTIF: Enable/disable retry for the first join attempt.
                                     ///< HOST-NWP: Reserved.
 } sli_wifi_rejoin_params_t;
 
@@ -1673,6 +1604,24 @@ typedef struct {
 /**
  * @brief This frame is reserved.
  *
+ */
+
+/************** SLI_WIFI_CMD_GET_SCHEDULED_TRX_RESPONSE (0x77) ****************/
+/**
+ * @brief Queries scheduled TRX response from LMAC.
+ *
+ * @description
+ * This is a passthrough frame forwarded to LMAC by UMAC command decoder.
+ *
+ * - Request payload:
+ *   Opaque buffer interpreted by LMAC; Sent from Host SDK to NWP.
+ *
+ * - Response:
+ *   - Deferred success or failure response
+ *   - Status is filled in host-descriptor; @c 0 on success, error code
+ *     otherwise
+ *   - Response payload:
+ *     - LMAC-defined scheduled TRX response (passed through to Host SDK)
  */
 
 /********************** SLI_WIFI_CMD_DMP_CONFIGURATION (0x78) *****************/
@@ -1686,11 +1635,9 @@ typedef struct {
  *   @ref sli_si3xx_dmp_configuration_t; Sent from Host SDK to NWP
  *
  * - Response:
- *   - Deferred success or failure response
- *   - Status is filled in host-descriptor; @c 0 on success, error code
- *     otherwise
  *   - Response payload:
- *     - None
+ *
+ * @note Currently not supported in LMAC.
  */
 
 /************ SLI_WIFI_CMD_SET_TRANSCEIVER_CHANNEL (0x7A) *********************/
@@ -1713,7 +1660,7 @@ typedef struct {
  *   Sent from Host SDK to NWP.
  *
  * - Response:
- *   - Immediate success or failure / deferred success or failure response
+ *   - Immediate success or failure / deferred success response
  *   - Status is filled in host-descriptor; @c 0 on success, error code
  *     otherwise
  *   - Possible error codes:
@@ -1721,8 +1668,8 @@ typedef struct {
  *       an internal PER/LMAC frame
  *     - @c SLI_STATUS_INVALID_CONFIG_RANGE_PROVIDED - Input field value provided is
  *       outside the supported range
- *     - @c SLI_STATUS_INVALID_FIXED_RATE - Rate is invalid for the selected channel
- *       or band
+ *     - @c SLI_STATUS_INVALID_FIXED_RATE - Rate is invalid for the selected channel,
+ *       region or band
  *     - @c SLI_STATUS_INVALID_CHANNEL - Channel is invalid for the configured band
  *   - Response payload:
  *     - None
@@ -2045,11 +1992,7 @@ typedef struct {
 
 /************ SLI_WIFI_CMD_WIFI_RAIL (0x99) ***********************************/
 /**
- * @brief
- *
- * @description
- * This is a passthrough frame forwarded to LMAC by UMAC command decoder.
- *
+ * To be filled by LMAC.
  */
 
 /************ SLI_WIFI_CMD_TX_TEST_STATS (0xA2) ************************************/
@@ -2208,8 +2151,7 @@ typedef struct {
  *   - Response payload:
  *     - None
  *
- * @note Async indications that may follow AP stop:
- *       @c SLI_NWP_IND_STA_REMOVE
+ * @note Async indications that may follow AP stop: @c SLI_NWP_IND_STA_REMOVE
  */
 
 /************ SLI_WIFI_CMD_SET_REGION_AP (0xBD) *******************************/
@@ -2250,8 +2192,8 @@ typedef struct {
 #define SLI_WIFI_REG_CHAN_NUM_CHAN_MIN 1
 #define SLI_WIFI_REG_CHAN_NUM_CHAN_MAX 14
 
-/// Max Tx power(dBm) related macro
-#define SLI_WIFI_REG_CHAN_MAX_TX_POWER 33
+/// Max Tx power (deci-dBm) related macro
+#define SLI_WIFI_REG_CHAN_MAX_TX_POWER 330
 
 /// Set region in AP mode command request structure
 typedef struct {
@@ -2265,7 +2207,7 @@ typedef struct {
   struct {
     uint8_t first_channel;                       ///< First channel of the rule
     uint8_t no_of_channels;                      ///< Number of channels covered by the rule
-    uint8_t max_tx_power;                        ///< Max Tx power for the rule in dBm
+    int16_t max_tx_power;                        ///< Max Tx power for the rule in deci-dBm
   } channel_info[SLI_WIFI_MAX_POSSIBLE_CHANNEL]; ///< Channel information
 } sli_wifi_set_region_ap_request_t;
 
@@ -2275,7 +2217,7 @@ typedef struct {
  *
  * @description
  * Consumed by UMAC (Command decoder - device-specific) to configure the
- * RTS threshold and, for an initialized VAP, update LMAC through CMD_VAP_CAPS.
+ * RTS threshold and, for an initialized VAP, update LMAC through SLI_CMD_VAP_CAPS.
  * Opermodes supported: AP, STA
  *
  * - Request payload:
@@ -2419,13 +2361,12 @@ typedef struct {
 /// Used for setting dwell time per channel in milliseconds during passive scan
 #define SLI_WIFI_PASSIVE_SCAN_DWELL_TIME BIT(3)
 
-/// Authentication and Association timeout values
-#define SLI_WIFI_AUTH_ASSOC_TIMEOUT_MS_MIN     1
+/// Authentication and Association timeout default value
 #define SLI_WIFI_AUTH_ASSOC_TIMEOUT_MS_DEFAULT 300
 
 /// Active scan dwell time values
 #define SLI_WIFI_ACTIVE_SCAN_DWELL_TIME_MS_MIN     1
-#define SLI_WIFI_ACTIVE_SCAN_DWELL_TIME_MS_DEFAULT 100
+#define SLI_WIFI_ACTIVE_SCAN_DWELL_TIME_MS_DEFAULT 110
 
 /// Passive scan dwell time values
 #define SLI_WIFI_PASSIVE_SCAN_DWELL_TIME_MS_MIN     5
@@ -2515,24 +2456,11 @@ typedef struct {
 #define SLI_WIFI_11AX_LDPC_DISABLE 0
 #define SLI_WIFI_11AX_LDPC_ENABLE  1
 
-/// Valid range for ng_cb_enable
-#define SLI_WIFI_11AX_NG_CB_DISABLE 0
-#define SLI_WIFI_11AX_NG_CB_ENABLE  1
-
-/// Valid range for ng_cb_values
-#define SLI_WIFI_11AX_NG_CB_VALUES_MIN  0x00
-#define SLI_WIFI_11AX_NG_CB_VALUES_MAX  0x11
-#define SLI_WIFI_11AX_NG_CB_VALUES_MASK 0xEE
-
 /// Bitmap for trigger_rsp_ind
 #define SLI_WIFI_11AX_TRIG_RSP_IND_BE BIT(0)
 #define SLI_WIFI_11AX_TRIG_RSP_IND_BK BIT(1)
 #define SLI_WIFI_11AX_TRIG_RSP_IND_VI BIT(2)
 #define SLI_WIFI_11AX_TRIG_RSP_IND_VO BIT(3)
-
-/// Valid range for ipps_valid_value
-#define SLI_WIFI_11AX_IPPS_DISABLE 0
-#define SLI_WIFI_11AX_IPPS_ENABLE  1
 
 /// Valid range for tx_only_on_ap_trig
 #define SLI_WIFI_11AX_TX_ONLY_ON_AP_TRIG 2
@@ -2557,11 +2485,11 @@ typedef struct {
   uint8_t nominal_pe;         ///< Nominal Packet extension.
   uint8_t dcm_enable;         ///< Enable or disable dual carrier modulation (DCM).
   uint8_t ldpc_enable;        ///< Enable or disable low-density parity-check (LDPC)
-  uint8_t ng_cb_enable;       ///< Enable/disable non-contiguous channel bonding (NG CB).
-  uint8_t ng_cb_values;       ///< Values of non-contiguous channel bonding (NG CB).
-  uint8_t uora_enable;        ///< Reserved.
+  uint8_t ng_cb_enable;       ///< Reserved
+  uint8_t ng_cb_values;       ///< Reserved
+  uint8_t uora_enable;        ///< Reserved
   uint8_t trigger_rsp_ind;    ///< Trigger response indication.
-  uint8_t ipps_valid_value;   ///< IPPS valid value.
+  uint8_t ipps_valid_value;   ///< Reserved
   uint8_t tx_only_on_ap_trig; ///< Reserved
   uint8_t twt_support;        ///< Enable or Disable TWT.
   uint8_t config_er_su;       ///< Extended Range Single User.
@@ -2670,12 +2598,9 @@ typedef struct {
 #define SLI_MGMTIF_CMD_ROAM_IND                    0x6B
 #define SLI_MGMTIF_CMD_NULL_AND_BLK_UNBLK          0x6C
 #define SLI_MGMTIF_CMD_DEAUTH_FROM_ROAM            0x6E
-#define SLI_MGMTIF_CMD_UPDATE_FT_IES_FROM_SUPP     0x7D ///< Reserved
-#define SLI_MGMTIF_CMD_LOAD_FT_ACTION_IE           0x7F ///< Reserved
-#define SLI_MGMTIF_CMD_SEND_TARGET_AP_INFO         0x80 ///< Reserved
 #define SLI_MGMTIF_CMD_SAE_CONFIRM_SUCCESS         0xCA
 #define SLI_MGMTIF_CMD_SAE_COMMIT_STATUS           0xCB
-#define SLI_MGMTIF_CMD_SEND_DEVINFO_WIFI           0xCC ///< Host→NWP DEVINFO-WIFI (OTP Element 11) delivery
+#define SLI_MGMTIF_CMD_AP_SAE_CONFIRM_RESULT       0xCD ///< SoftAP: hostapd SAE Confirm result (STA MAC + status)
 
 /*********** Internal management frames - Tx frame subtypes *******************/
 
@@ -2946,7 +2871,6 @@ typedef struct {
 typedef struct {
   uint16_t pmkid_status;                        ///< @c SLI_WIFI_PMKID_STATUS_SUCCESS or non-zero failure
   uint8_t assoc_reassoc_type;                   ///< Frame type (Association / Reassociation request)
-  uint8_t is_legacy;                            ///< Reserved
   uint8_t mac_addr[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< MAC address of associating STA
   size_t ies_len;                               ///< Length of IEs
   uint8_t ie[0];                                ///< Holds selected IEs from association request
@@ -3034,26 +2958,6 @@ typedef uint8_t sli_mgmtif_blk_unblk_q_t;
  *       status @c SLI_STATUS_MEMORY_FAILED_FROM_MODULE.
  */
 
-/************ SLI_MGMTIF_CMD_UPDATE_FT_IES_FROM_SUPP (0x7D) *******************/
-/**
- * @brief This frame is reserved.
- */
-
-/************ SLI_MGMTIF_CMD_LOAD_FT_ACTION_IE (0x7F) *************************/
-/**
- * @brief This frame is reserved.
- */
-typedef struct {
-  uint8_t action_code;
-  uint8_t ft_ies_len;
-  uint8_t target_mac[6];
-} sli_mgmtif_ft_action_req_frm_supp_t;
-
-/************ SLI_MGMTIF_CMD_SEND_TARGET_AP_INFO (0x80) ***********************/
-/**
- * @brief This frame is reserved.
- */
-
 /************* SLI_MGMTIF_CMD_SAE_CONFIRM_SUCCESS (0xCA) **********************/
 /**
  * @brief Resume STA association after successful WPA3 SAE authentication.
@@ -3072,6 +2976,20 @@ typedef struct {
  * @note Allocation or association-prep failure may be reported as
  *       @c SLI_WIFI_CMD_JOIN status @c SLI_STATUS_MEMORY_FAILED_FROM_MODULE.
  */
+
+/************* SLI_MGMTIF_CMD_AP_SAE_CONFIRM_RESULT (0xCD) *******************/
+/**
+ * @brief SoftAP: hostapd SAE Confirm result for a peer (success or failure).
+ *
+ * - Request payload: @ref sli_mgmtif_ap_sae_confirm_t
+ *   - status == 0: mark peer AUTH (idempotent if already AUTH)
+ *   - status != 0: clear peer slot / free station
+ * - Response: none
+ */
+typedef struct {
+  uint8_t sta_mac[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< Peer STA MAC
+  uint16_t status;                             ///< WLAN status (0 = success)
+} sli_mgmtif_ap_sae_confirm_t;
 
 /************* SLI_MGMTIF_CMD_SAE_COMMIT_STATUS (0xCB) ************************/
 /**
@@ -3107,7 +3025,7 @@ typedef uint8_t sli_mgmtif_sae_commit_t;
  * @c SLI_WIFI_RSP_CARDREADY to Host SDK to signal that commands may be accepted.
  *
  * - Payload:
- *   @ref wlan_card_ready; Reserved.
+ *   @ref sli_wlan_card_ready; Reserved.
  */
 
 /********************** SLI_NWP_IND_ON_AIR_MGMT (0x02) *************************/
@@ -3197,21 +3115,26 @@ typedef struct {
  * Opermodes supported: AP
  *
  * - Payload:
- *   - [6 bytes] STA MAC address
- *   - [1 byte] Reserved (@c is_legacy_station)
- *   - [1 byte]  Frame type (Association / Reassociation request)
- *   - [N bytes] Selected IEs from the association request (RSN / RSNXE / WPA /
- *     WPS / P2P); Sent from NWP to management interface.
+ *   - @ref sli_nwp_validate_pmkid_assoc_req_t; Sent from NWP to management
+ *   interface.
  *
  * - Response:
- *   - Immediate response sent in @c SLI_NWP_CMD_VALIDATE_PMKID_SEND_ASSOC_RESP
- *     frame.
+ *   - Immediate response sent to NWP in @c SLI_NWP_CMD_VALIDATE_PMKID_SEND_ASSOC_RESP
+ *     frame on successful processing of frame in management interface.
+ *     There is no response to NWP in case of failure to process payload (eg: No IEs present).
  *   - Response payload:
- *     @ref sli_nwp_sme_assoc_resp_t; Sent from management interface to NWP.
+ *     @ref sli_nwp_sme_assoc_resp_t in @c SLI_NWP_CMD_VALIDATE_PMKID_SEND_ASSOC_RESP frame;
+ *     Sent from management interface to NWP.
  *
  * @note Success may follow as @c SLI_NWP_IND_STA_ADD; PMKID failure may follow
  *       as @c SLI_NWP_IND_STA_REMOVE.
  */
+
+typedef struct {
+  uint8_t mac_addr[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< MAC address of associating STA
+  uint8_t frame_type;                           ///< Association or reassociation request subtype
+  uint8_t ie[0];                                ///< Selected RSN / RSNXE / WPA / WPS / P2P IEs
+} __attribute__((packed)) sli_nwp_validate_pmkid_assoc_req_t;
 
 /******************* SLI_NWP_IND_STA_ADD (0x00A8) *****************************/
 /**
@@ -3226,9 +3149,13 @@ typedef struct {
  *   - @c DW1.B3 - VAP-id in concurrent mode
  *
  * - Payload:
- *   - [6 bytes] Station MAC address
- *   - [N bytes] Association IE blob; Sent from NWP to management interface.
+ *   @ref sli_nwp_sta_add_ind_t; Sent from NWP to management interface.
  */
+
+typedef struct {
+  uint8_t mac_addr[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< Station MAC address
+  uint8_t ie[0];                                ///< Association IE blob
+} __attribute__((packed)) sli_nwp_sta_add_ind_t;
 
 /******************* SLI_NWP_IND_STA_REMOVE (0x00A9) **************************/
 /**
@@ -3241,10 +3168,14 @@ typedef struct {
  * Opermodes supported: AP
  *
  * - Payload:
- *   - [6 bytes] Station MAC address
- *   - [1-2 bytes] Frame type (eg: IEEE 802.11 deauth/disassoc)
- *     Sent from NWP to management interface.
+ *   @ref sli_nwp_sta_remove_ind_t; Sent from NWP to management interface.
  */
+
+typedef struct {
+  uint8_t mac_addr[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< Station MAC address
+  uint8_t frame_type;                           ///< Deauth or disassoc subtype
+  uint8_t reserved;                             ///< Unused; kept so the indication stays 8 bytes
+} __attribute__((packed)) sli_nwp_sta_remove_ind_t;
 
 /******************* SLI_WIFI_IND_ON_AIR_MGMT (0x00AA) ************************/
 /**
@@ -3286,6 +3217,7 @@ typedef struct {
 #define SLI_STATUS_INVALID_BAND                      0x05 ///< Invalid band specified.
 #define SLI_STATUS_UNASSOCIATED                      0x06 ///< Device is not associated or is in an unassociated state.
 #define SLI_STATUS_DEAUTHENTICATION_RECEIVED_FROM_AP 0x08 ///< De-authentication received from access point.
+#define SLI_STATUS_DEAUTH_DISASSOC_REASON_AP_ORIGIN  0x80 ///< De-authentication origin in AP
 #define SLI_STATUS_ASSOCIATION_FAILED                0x09 ///< Failed to associate with the access point during "Join".
 #define SLI_STATUS_INVALID_CHANNEL                   0x0A ///< Invalid channel specified.
 #define SLI_STATUS_JOIN_AUTHENTICATION_FAILED \
