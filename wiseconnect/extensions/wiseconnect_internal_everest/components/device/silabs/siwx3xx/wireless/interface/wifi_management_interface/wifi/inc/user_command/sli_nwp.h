@@ -591,8 +591,6 @@ typedef struct {
 typedef struct {
   uint8_t channel_num;                       ///< Operating channel
   uint8_t sec_mode;                          ///< Derived security mode
-  int16_t rssi;                              ///< Reserved
-  uint8_t network_type;                      ///< Reserved
   uint8_t ssid[SLI_WIFI_SSID_LEN];           ///< SSID
   uint8_t bssid[SL_WIFI_MAC_ADDRESS_LENGTH]; ///< BSSID
   uint8_t snr;                               ///< Reserved
