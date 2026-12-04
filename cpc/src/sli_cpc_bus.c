@@ -43,7 +43,7 @@
 #include "sli_cpc_wake.h"
 #endif
 
-#if defined(SL_CATALOG_KERNEL_PRESENT)
+#if defined(SL_CPC_KERNEL_PRESENT)
 static void cpc_task(void *arg)
 {
   sl_cpc_bus_t *bus = (sl_cpc_bus_t *)arg;
@@ -169,7 +169,7 @@ static void deinit_kernel(const sl_cpc_bus_t *bus)
   osMutexDelete(kernel->transmit_queue_lock);
   osMutexDelete(kernel->ep_list_lock);
 }
-#endif // SL_CATALOG_KERNEL_PRESENT
+#endif // SL_CPC_KERNEL_PRESENT
 
 /***************************************************************************/ /**
  * Acquire / release the wake source the bus needs to receive bus traffic.
@@ -339,7 +339,7 @@ sl_status_t sli_cpc_bus_init(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg, 
 
   bus->drv_ops = drv_ops;
 
-#if defined(SL_CATALOG_KERNEL_PRESENT)
+#if defined(SL_CPC_KERNEL_PRESENT)
   status = init_kernel(bus, cfg);
   if (status != SL_STATUS_OK) {
     goto exit;
@@ -361,7 +361,7 @@ sl_status_t sli_cpc_bus_init(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg, 
 early_deinit:
   deinit_early(bus);
 kernel_deinit:
-#if defined(SL_CATALOG_KERNEL_PRESENT)
+#if defined(SL_CPC_KERNEL_PRESENT)
   deinit_kernel(bus);
 exit:
 #endif
@@ -375,7 +375,7 @@ void sli_cpc_bus_deinit(sl_cpc_bus_t *bus)
 {
   deinit_late(bus);
   deinit_early(bus);
-#if defined(SL_CATALOG_KERNEL_PRESENT)
+#if defined(SL_CPC_KERNEL_PRESENT)
   deinit_kernel(bus);
 #endif
 }

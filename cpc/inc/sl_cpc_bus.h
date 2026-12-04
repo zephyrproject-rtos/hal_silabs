@@ -41,7 +41,7 @@
 #include "sl_slist.h"
 #include "sl_status.h"
 
-#if defined(SL_CATALOG_KERNEL_PRESENT)
+#if defined(SL_CPC_KERNEL_PRESENT)
 #include "cmsis_os2.h"
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
 #include "sl_cmsis_os2_common.h"
@@ -95,7 +95,7 @@ typedef struct sl_cpc_bus_config {
   bool is_secondary;
   uint16_t rx_frame_pool_count;
   uint16_t tx_frame_pool_count;
-#if defined(SL_CATALOG_KERNEL_PRESENT)
+#if defined(SL_CPC_KERNEL_PRESENT)
   osPriority_t task_priority;
   void *task_stack_ptr;
   uint32_t task_stack_len;
@@ -115,7 +115,7 @@ typedef struct sl_cpc_bus_config {
 #endif
 } sl_cpc_bus_config_t;
 
-#if defined(SL_CATALOG_KERNEL_PRESENT)
+#if defined(SL_CPC_KERNEL_PRESENT)
 /** @brief Kernel resources for one bus. */
 struct sl_cpc_bus_kernel {
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
@@ -163,7 +163,7 @@ typedef struct sl_cpc_bus {
   sli_cpc_sleepy_remote_t sleepy_remote;
 #endif
 
-#if defined(SL_CATALOG_KERNEL_PRESENT)
+#if defined(SL_CPC_KERNEL_PRESENT)
   struct sl_cpc_bus_kernel kernel;
 #else
   uint32_t process_flag; ///< Pending process signals (bare-metal)
