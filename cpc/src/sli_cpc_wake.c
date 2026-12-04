@@ -35,6 +35,7 @@
 #include "sli_cpc_atomic.h"
 #include "sli_cpc_bus.h"
 #include "sli_cpc_dispatcher.h"
+#include "sli_cpc_panic.h"
 #include "sli_cpc_pin.h"
 #include "sli_cpc_timer.h"
 #include "sli_cpc_wake.h"

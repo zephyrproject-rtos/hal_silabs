@@ -38,6 +38,7 @@
 #include "sli_cpc_control.h"
 #include "sli_cpc_debug.h"
 #include "sli_cpc_frame_list.h"
+#include "sli_cpc_panic.h"
 
 #include "sli_cpc_port_pm.h"
 
