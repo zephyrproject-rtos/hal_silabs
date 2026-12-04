@@ -464,7 +464,7 @@ void sli_cpc_bus_pm_runtime_get(sl_cpc_bus_t *bus)
 
     status = bus->drv_ops->pm_runtime_resume(bus);
     if (status != SL_STATUS_OK) {
-      SLI_CPC_PANIC("Failed to pm runtime resume driver, status 0x%lx", status);
+      SLI_CPC_PANIC("Failed to pm runtime resume driver, status 0x%lx", (unsigned long)status);
       bus->pm_runtime.ref_cnt--;
     }
   } else {
