@@ -36,7 +36,6 @@
 #endif
 #include "sl_cpc_config.h"
 
-#include "sl_cpc_kernel_config.h"
 #include "sl_memory_manager.h"
 #include "sl_slist.h"
 #include "sli_cpc.h"
@@ -48,10 +47,7 @@
 #include "sli_cpc_types.h"
 
 #if defined(SL_CPC_KERNEL_PRESENT)
-#include "cmsis_os2.h"
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-#include "sl_cmsis_os2_common.h"
-#endif
+#include "sli_cpc_kernel.h"
 #endif
 
 #if defined(SL_CATALOG_CPC_NG_WAKE_PRESENT)
