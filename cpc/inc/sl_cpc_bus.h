@@ -45,11 +45,7 @@
 #include "sl_status.h"
 
 #if defined(SL_CPC_KERNEL_PRESENT)
-#include "cmsis_os2.h"
-#include "sl_cpc_kernel_config.h"
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-#include "sl_cmsis_os2_common.h"
-#endif
+#include "sli_cpc_kernel_types.h"
 #endif
 
 #if defined(SL_CATALOG_CPC_NG_WAKE_PRESENT)
@@ -127,18 +123,10 @@ typedef struct sl_cpc_bus {
 #endif
 
 #if defined(SL_CPC_KERNEL_PRESENT)
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-  alignas(4) uint8_t transmit_queue_mutex_cb[osMutexCbSize];
-  alignas(4) uint8_t eps_list_mutex_cb[osMutexCbSize];
-  alignas(4) uint8_t event_signal_semaphore_cb[osSemaphoreCbSize];
-  alignas(4) uint8_t thread_cb[osThreadCbSize];
-  alignas(8) uint8_t thread_stack[(SL_CPC_TASK_STACK_SIZE * sizeof(void *)) & 0xFFFFFFF8u];
-#endif
-
-  osMutexId_t ep_list_lock;        ///< endpoints list lock
-  osMutexId_t transmit_queue_lock; ///< transmit queue lock
-  osSemaphoreId_t event_signal;    ///< event signal
-  osThreadId_t thread_id;          ///< CPC thread
+  sli_cpc_mutex_t ep_list_lock;        ///< endpoints list lock
+  sli_cpc_mutex_t transmit_queue_lock; ///< transmit queue lock
+  sli_cpc_sem_t event_signal;          ///< event signal
+  sli_cpc_thread_t thread;             ///< CPC thread
 #else
   uint32_t rx_process_flag; ///< Pending RX process signals (bare-metal)
 #endif

@@ -54,36 +54,33 @@
 #include "sli_cpc_panic.h"
 
 #if defined(SL_CPC_KERNEL_PRESENT)
-#include "cmsis_os2.h"
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-#include "sl_cmsis_os2_common.h"
-#endif
+#include "sli_cpc_kernel.h"
 #endif
 
 /*******************************************************************************
  *********************************   DEFINES   *********************************
  ******************************************************************************/
 #if defined(SL_CPC_KERNEL_PRESENT)
-#define SLI_CPC_MUTEX_ACQUIRE(mutex, name)                \
-  do {                                                    \
-    if (osMutexAcquire((mutex), osWaitForever) != osOK) { \
-      SLI_CPC_PANIC("Failed to acquire " name);           \
-    }                                                     \
+#define SLI_CPC_MUTEX_ACQUIRE(mutex, name)             \
+  do {                                                 \
+    if (sli_cpc_mutex_lock(mutex) != SL_STATUS_OK) {   \
+      SLI_CPC_PANIC("Failed to acquire " name);        \
+    }                                                  \
   } while (0)
 
-#define SLI_CPC_MUTEX_RELEASE(mutex, name)      \
-  do {                                          \
-    if (osMutexRelease(mutex) != osOK) {        \
-      SLI_CPC_PANIC("Failed to release " name); \
-    }                                           \
+#define SLI_CPC_MUTEX_RELEASE(mutex, name)             \
+  do {                                                 \
+    if (sli_cpc_mutex_unlock(mutex) != SL_STATUS_OK) { \
+      SLI_CPC_PANIC("Failed to release " name);        \
+    }                                                  \
   } while (0)
 
-#define LOCK_EP_LIST(bus) SLI_CPC_MUTEX_ACQUIRE((bus)->ep_list_lock, "endpoint list lock")
-#define RELEASE_EP_LIST(bus) SLI_CPC_MUTEX_RELEASE((bus)->ep_list_lock, "endpoint list lock")
-#define LOCK_TRANSMIT_QUEUE(bus) SLI_CPC_MUTEX_ACQUIRE((bus)->transmit_queue_lock, "transmit queue lock")
-#define RELEASE_TRANSMIT_QUEUE(bus) SLI_CPC_MUTEX_RELEASE((bus)->transmit_queue_lock, "transmit queue lock")
-#define LOCK_EP(ep) SLI_CPC_MUTEX_ACQUIRE((ep)->lock, "endpoint lock")
-#define RELEASE_EP(ep) SLI_CPC_MUTEX_RELEASE((ep)->lock, "endpoint lock")
+#define LOCK_EP_LIST(bus) SLI_CPC_MUTEX_ACQUIRE(&(bus)->ep_list_lock, "endpoint list lock")
+#define RELEASE_EP_LIST(bus) SLI_CPC_MUTEX_RELEASE(&(bus)->ep_list_lock, "endpoint list lock")
+#define LOCK_TRANSMIT_QUEUE(bus) SLI_CPC_MUTEX_ACQUIRE(&(bus)->transmit_queue_lock, "transmit queue lock")
+#define RELEASE_TRANSMIT_QUEUE(bus) SLI_CPC_MUTEX_RELEASE(&(bus)->transmit_queue_lock, "transmit queue lock")
+#define LOCK_EP(ep) SLI_CPC_MUTEX_ACQUIRE(&(ep)->lock, "endpoint lock")
+#define RELEASE_EP(ep) SLI_CPC_MUTEX_RELEASE(&(ep)->lock, "endpoint lock")
 #else
 // silence warnings where bus is passed just for locking purpose
 #define LOCK_EP_LIST(bus) ((void)bus)
@@ -510,9 +507,9 @@ void sli_cpc_bus_signal_event(sl_cpc_bus_t *bus, sli_cpc_signal_type_t signal_ty
 {
 #if defined(SL_CPC_KERNEL_PRESENT)
   (void)signal_type;
-  osStatus_t status = osSemaphoreRelease(bus->event_signal);
-  if (status != osOK && status != osErrorResource) {
-    SLI_CPC_PANIC("Failed to release bus event signal, status=%d", (int)status);
+  sl_status_t status = sli_cpc_sem_give(&bus->event_signal);
+  if (status != SL_STATUS_OK) {
+    SLI_CPC_PANIC("Failed to release bus event signal, status=0x%lx", (unsigned long)status);
   }
 #else
   if (signal_type == SLI_CPC_SIGNAL_RX) {
@@ -671,20 +668,8 @@ sl_status_t sl_cpc_ep_init(sl_cpc_ep_t *ep, uint8_t id, uint16_t rx_size, sl_cpc
   ep->event_cb_arg = cb_arg;
 
 #if defined(SL_CPC_KERNEL_PRESENT)
-  osMutexAttr_t mutex_attr = {
-    .attr_bits = osMutexRecursive,
-    .name = "CPC Endpoint Lock",
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-    .cb_mem = ep->lock_cb,
-    .cb_size = osMutexCbSize,
-#else
-    .cb_mem = NULL,
-    .cb_size = 0U,
-#endif
-  };
-
-  ep->lock = osMutexNew(&mutex_attr);
-  if (ep->lock == 0) {
+  status = sli_cpc_mutex_init(&ep->lock, "CPC Endpoint Lock");
+  if (status != SL_STATUS_OK) {
     return SL_STATUS_NO_MORE_RESOURCE;
   }
 #endif
@@ -693,7 +678,7 @@ sl_status_t sl_cpc_ep_init(sl_cpc_ep_t *ep, uint8_t id, uint16_t rx_size, sl_cpc
   status = sli_cpc_timer_init(&ep->re_transmit_timer);
   if (status != SL_STATUS_OK) {
 #if defined(SL_CPC_KERNEL_PRESENT)
-    osMutexDelete(ep->lock);
+    sli_cpc_mutex_deinit(&ep->lock);
 #endif
     return status;
   }
@@ -797,8 +782,7 @@ void sl_cpc_ep_deinit(sl_cpc_ep_t *ep)
   SLI_CPC_ASSERT(ep->ref_cnt == 0);
 
 #if defined(SL_CPC_KERNEL_PRESENT)
-  osMutexDelete(ep->lock);
-  ep->lock = 0;
+  sli_cpc_mutex_deinit(&ep->lock);
 #endif
 }
 
@@ -808,7 +792,7 @@ void sl_cpc_ep_deinit(sl_cpc_ep_t *ep)
 sl_status_t sli_cpc_ep_listen(sl_cpc_ep_t *ep)
 {
   const sl_cpc_ep_t *ep_found;
-  const sl_cpc_bus_t *bus;
+  sl_cpc_bus_t *bus;
   sl_status_t status = SL_STATUS_OK;
 
   SLI_CPC_ASSERT(ep);
@@ -985,9 +969,10 @@ static inline bool notify_state_change(const sl_cpc_ep_t *ep)
   bool signaled = false;
 #if defined(SL_CPC_KERNEL_PRESENT)
   if (ep->state_event_signal != NULL) {
-    osStatus_t status = osSemaphoreRelease(ep->state_event_signal);
-    if (status != osOK && status != osErrorResource) {
-      SLI_CPC_PANIC("Failed to release state event signal for ep=%u, status=%d", (unsigned int)ep->id, (int)status);
+    sl_status_t status = sli_cpc_sem_give(ep->state_event_signal);
+    if (status != SL_STATUS_OK) {
+      SLI_CPC_PANIC("Failed to release state event signal for ep=%u, status=0x%lx", (unsigned int)ep->id,
+                    (unsigned long)status);
     }
     signaled = true;
   }

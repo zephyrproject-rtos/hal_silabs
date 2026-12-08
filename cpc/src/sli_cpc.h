@@ -50,8 +50,7 @@
 #include "sli_cpc_timer.h"
 
 #if defined(SL_CPC_KERNEL_PRESENT)
-#include "cmsis_os2.h"
-#include "sl_cmsis_os2_common.h"
+#include "sli_cpc_kernel.h"
 #endif
 
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
