@@ -48,7 +48,7 @@ static void cpc_task(void *arg)
   sl_cpc_bus_t *bus = (sl_cpc_bus_t *)arg;
 
   while (true) {
-    osSemaphoreAcquire(bus->event_signal, osWaitForever);
+    sli_cpc_sem_take(&bus->event_signal);
     sli_cpc_bus_process_action(bus);
   }
 }
@@ -63,92 +63,38 @@ static void cpc_task(void *arg)
 static sl_status_t init_kernel(sl_cpc_bus_t *bus)
 {
 #if defined(SL_CPC_KERNEL_PRESENT)
-  sl_status_t status = SL_STATUS_OK;
+  sl_status_t status;
 
-  const osMutexAttr_t ep_list_mutex_attr = {
-    .attr_bits = osMutexRecursive,
-    .name = "CPC Endpoints List Lock",
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-    .cb_mem = &bus->eps_list_mutex_cb[0],
-    .cb_size = sizeof(bus->eps_list_mutex_cb),
-#else
-    .cb_mem = NULL,
-    .cb_size = 0U,
-#endif // SL_CATALOG_CMSIS_OS_COMMON_PRESENT
-  };
-
-  const osMutexAttr_t transmit_queue_mutex_attr = {
-    .attr_bits = osMutexRecursive,
-    .name = "CPC Transmit Queue Lock",
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-    .cb_mem = &bus->transmit_queue_mutex_cb[0],
-    .cb_size = sizeof(bus->transmit_queue_mutex_cb),
-#else
-    .cb_mem = NULL,
-    .cb_size = 0U,
-#endif // SL_CATALOG_CMSIS_OS_COMMON_PRESENT
-  };
-
-  const osSemaphoreAttr_t event_signal_semaphore_attr = {
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-    .cb_mem = &bus->event_signal_semaphore_cb[0],
-    .cb_size = sizeof(bus->event_signal_semaphore_cb),
-#else
-    .cb_mem = NULL,
-    .cb_size = 0U,
-#endif // SL_CATALOG_CMSIS_OS_COMMON_PRESENT
-  };
-
-  const osThreadAttr_t task_attr = {
-    .name = "CPC Bus",
-    .priority = SL_CPC_TASK_PRIORITY,
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-    .stack_mem = &bus->thread_stack[0],
-    .stack_size = sizeof(bus->thread_stack),
-    .cb_mem = &bus->thread_cb[0],
-    .cb_size = sizeof(bus->thread_cb),
-#else
-    .stack_mem = NULL,
-    .stack_size = 0U,
-    .cb_mem = NULL,
-    .cb_size = 0U,
-#endif // SL_CATALOG_CMSIS_OS_COMMON_PRESENT
-  };
-
-  bus->ep_list_lock = osMutexNew(&ep_list_mutex_attr);
-  if (bus->ep_list_lock == 0) {
-    status = SL_STATUS_ALLOCATION_FAILED;
+  status = sli_cpc_mutex_init(&bus->ep_list_lock, "CPC Endpoints List Lock");
+  if (status != SL_STATUS_OK) {
     goto exit;
   }
 
-  bus->transmit_queue_lock = osMutexNew(&transmit_queue_mutex_attr);
-  if (bus->transmit_queue_lock == 0) {
-    status = SL_STATUS_ALLOCATION_FAILED;
+  status = sli_cpc_mutex_init(&bus->transmit_queue_lock, "CPC Transmit Queue Lock");
+  if (status != SL_STATUS_OK) {
     goto free_list_lock;
   }
 
-  bus->event_signal = osSemaphoreNew(1, 0u, &event_signal_semaphore_attr);
-  if (bus->event_signal == 0) {
-    status = SL_STATUS_ALLOCATION_FAILED;
+  status = sli_cpc_sem_init(&bus->event_signal, 1, 0u);
+  if (status != SL_STATUS_OK) {
     goto free_transmit_queue_lock;
   }
 
-  bus->thread_id = osThreadNew(&cpc_task, (void *)bus, &task_attr);
-  if (bus->thread_id == NULL) {
-    status = SL_STATUS_ALLOCATION_FAILED;
+  status = sli_cpc_thread_create(&bus->thread, cpc_task, bus, "CPC Bus");
+  if (status != SL_STATUS_OK) {
     goto free_event_signal;
   }
 
   goto exit;
 
 free_event_signal:
-  osSemaphoreDelete(bus->event_signal);
+  sli_cpc_sem_deinit(&bus->event_signal);
 
 free_transmit_queue_lock:
-  osMutexDelete(bus->transmit_queue_lock);
+  sli_cpc_mutex_deinit(&bus->transmit_queue_lock);
 
 free_list_lock:
-  osMutexDelete(bus->ep_list_lock);
+  sli_cpc_mutex_deinit(&bus->ep_list_lock);
 
 exit:
   return status;
@@ -162,13 +108,13 @@ exit:
 /***************************************************************************/ /**
  * Free kernel-related resources for a CPC bus.
  ******************************************************************************/
-static void deinit_kernel(const sl_cpc_bus_t *bus)
+static void deinit_kernel(sl_cpc_bus_t *bus)
 {
 #if defined(SL_CPC_KERNEL_PRESENT)
-  osThreadTerminate(bus->thread_id);
-  osSemaphoreDelete(bus->event_signal);
-  osMutexDelete(bus->transmit_queue_lock);
-  osMutexDelete(bus->ep_list_lock);
+  sli_cpc_thread_terminate(&bus->thread);
+  sli_cpc_sem_deinit(&bus->event_signal);
+  sli_cpc_mutex_deinit(&bus->transmit_queue_lock);
+  sli_cpc_mutex_deinit(&bus->ep_list_lock);
 #else
   (void)bus;
 #endif // SL_CPC_KERNEL_PRESENT

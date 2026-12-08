@@ -44,10 +44,7 @@
 #include "sl_status.h"
 
 #if defined(SL_CPC_KERNEL_PRESENT)
-#include "cmsis_os2.h"
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-#include "sl_cmsis_os2_common.h"
-#endif
+#include "sli_cpc_kernel_types.h"
 #endif
 
 #include "sl_cpc_frame.h"
@@ -226,11 +223,8 @@ typedef struct sl_cpc_ep {
   sli_cpc_ep_debug_counters_t debug_counters;
 #endif
 #if defined(SL_CPC_KERNEL_PRESENT)
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-  alignas(4) uint8_t lock_cb[osMutexCbSize]; ///< lock cb
-#endif
-  osMutexId_t lock;                   ///< lock
-  osSemaphoreId_t state_event_signal; ///< endpoint state has changed
+  sli_cpc_mutex_t lock;              ///< lock
+  sli_cpc_sem_t *state_event_signal; ///< endpoint state has changed
 #endif
 #if defined(SL_CATALOG_CPC_SECURITY_PRESENT)
   uint32_t frame_counter_rx;
