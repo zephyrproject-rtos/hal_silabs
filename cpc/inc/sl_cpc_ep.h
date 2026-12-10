@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sl_cpc_ep.h
  * @brief CPC public endpoint API.
  *******************************************************************************
  * # License
@@ -35,14 +35,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
-#endif
 #include "sl_cpc_config.h"
 #include "sl_slist.h"
 #include "sl_status.h"
 
-#if defined(SL_CPC_KERNEL_PRESENT)
+#if defined(SL_CATALOG_KERNEL_PRESENT)
 #include "cmsis_os2.h"
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
 #include "sl_cmsis_os2_common.h"
@@ -75,15 +73,48 @@ typedef struct sl_cpc_ep sl_cpc_ep_t;
 /// Maximum CPC application payload size, in bytes.
 #define SL_CPC_EP_MAX_PAYLOAD_SIZE 4096U
 
-/// Endpoint ID reserved for the CPC control endpoint.
-#define SL_CPC_EP_ID_CONTROL 0U
+/// Reserved endpoint IDs.
+///
+/// IDs 0–1 are reserved for CPC services.
+/// IDs 2–89 are reserved for Silicon Labs services.
+/// IDs 90–99 are reserved for application-defined endpoints.
+/// IDs 100–255 are reserved for temporary endpoints allocated dynamically at runtime.
+typedef enum sl_cpc_reserved_ep_id {
+  SL_CPC_EP_ID_CONTROL = 0,           ///< CPC control endpoint.
+  SL_CPC_EP_ID_RESERVED = 1,          ///< Reserved; do not use.
+  SL_CPC_EP_ID_BLUETOOTH = 2,         ///< Bluetooth endpoint.
+  SL_CPC_EP_ID_RAIL_DOWNSTREAM = 3,   ///< RAIL downstream endpoint.
+  SL_CPC_EP_ID_RAIL_UPSTREAM = 4,     ///< RAIL upstream endpoint.
+  SL_CPC_EP_ID_ZIGBEE = 5,            ///< Zigbee EZSP endpoint.
+  SL_CPC_EP_ID_ZWAVE = 6,             ///< Z-Wave endpoint.
+  SL_CPC_EP_ID_CONNECT = 7,           ///< Connect endpoint.
+  SL_CPC_EP_ID_GPIO = 8,              ///< GPIO endpoint.
+  SL_CPC_EP_ID_OPENTHREAD = 9,        ///< OpenThread Spinel endpoint.
+  SL_CPC_EP_ID_WISUN = 10,            ///< Wi-SUN endpoint.
+  SL_CPC_EP_ID_WIFI = 11,             ///< Wi-Fi endpoint (main control).
+  SL_CPC_EP_ID_15_4 = 12,             ///< 802.15.4 endpoint.
+  SL_CPC_EP_ID_CLI = 13,              ///< ASCII-based CLI for stacks and applications.
+  SL_CPC_EP_ID_BLUETOOTH_RCP = 14,    ///< Bluetooth RCP endpoint.
+  SL_CPC_EP_ID_ACP = 15,              ///< ACP endpoint.
+  SL_CPC_EP_ID_SE = 16,               ///< Secure Engine endpoint.
+  SL_CPC_EP_ID_NVM3 = 17,             ///< NVM3 endpoint.
+  SL_CPC_EP_ID_MATTER = 18,           ///< Matter endpoint.
+  SL_CPC_EP_ID_WIFI_NCP_MGMT = 19,    ///< Wi-Fi NCP Management endpoint.
+  SL_CPC_EP_ID_WIFI_NCP_DATA = 20,    ///< Wi-Fi NCP Data endpoint.
+  SL_CPC_EP_ID_WIFI_SDK_MGMT = 21,    ///< Wi-Fi SDK Management endpoint.
+  SL_CPC_EP_ID_WIFI_SDK_DATA = 22,    ///< Wi-Fi SDK Data endpoint.
+  SL_CPC_EP_ID_USER_START = 90,       ///< First application-defined endpoint ID.
+  SL_CPC_EP_ID_USER_END = 99,         ///< Last application-defined endpoint ID.
+  SL_CPC_EP_ID_TEMPORARY_START = 100, ///< First dynamically allocated temporary endpoint ID.
+  SL_CPC_EP_ID_TEMPORARY_END = 255    ///< Last dynamically allocated temporary endpoint ID.
+} sl_cpc_reserved_ep_id_t;
 
 /// Endpoint events delivered to @ref sl_cpc_ep_event_cb_t.
 typedef enum sl_cpc_ep_event_type {
   SL_CPC_EP_EVENT_RECV,      ///< Data received.
   SL_CPC_EP_EVENT_SEND_DONE, ///< Transmission completed (acknowledged or aborted).
   SL_CPC_EP_EVENT_CONNECTED, ///< Endpoint connected.
-  SL_CPC_EP_EVENT_CLOSED,    ///< Endpoint closed; resources have been returned.
+  SL_CPC_EP_EVENT_CLOSED,    ///< Endpoint closed, safe to reconnect or deinit after this event.
   SL_CPC_EP_EVENT_ERROR,     ///< Fatal error on the endpoint.
 } sl_cpc_ep_event_type_t;
 
@@ -136,6 +167,20 @@ typedef void(sl_cpc_ep_event_cb_t)(sl_cpc_ep_t *ep, sl_cpc_ep_event_type_t event
                                    void *arg);
 
 /**
+ * @brief Round-trip time estimator for one endpoint.
+ *
+ * The RTT is measured only once per window so frames do not carry a uint64_t
+ * timestamp. This keeps the sequence number of the frame used for the
+ * measurement and the timestamp at which it was sent.
+ */
+struct sl_cpc_ep_rtt {
+  uint8_t frame_seq;   ///< Sequence number of the frame used for measurement.
+  uint64_t sent_ticks; ///< Timestamp at which the frame with sequence `frame_seq` was sent.
+  uint64_t smoothed;   ///< smoothed rtt
+  uint64_t variation;  ///< rtt variation
+};
+
+/**
  * @brief CPC endpoint.
  *
  * Bidirectional communication channel on a bus.
@@ -143,41 +188,35 @@ typedef void(sl_cpc_ep_event_cb_t)(sl_cpc_ep_t *ep, sl_cpc_ep_event_type_t event
 typedef struct sl_cpc_ep {
   sl_slist_node_t node; ///< node
   uint8_t id;           ///< id
-  uint8_t flags;        ///< flags
+  uint16_t flags;       ///< flags
 
-  /// Send next, the next sequence number that will be used for transmission
-  /// Used to keep track of unacknowledged frames and frame sequence allowed
-  /// for transmission
-  uint8_t send_nxt;
+  struct {
+    /// Send next, the next sequence number that will be used for transmission
+    /// Used to keep track of unacknowledged frames and frame sequence allowed
+    /// for transmission
+    uint8_t nxt;
 
-  /// Send Unacknowledged, the oldest unacknowledged sequence number
-  uint8_t send_una;
+    /// Send Unacknowledged, the oldest unacknowledged sequence number
+    uint8_t una;
 
-  /// Send window, maximum number of frames that the remote can accept
-  /// TX frames should have a sequence in the range [send_una; send_una + send_wnd)
-  uint8_t send_wnd;
+    /// Send window, maximum number of frames that the remote can accept
+    /// TX frames should have a sequence in the range [send.una; send.una + send.wnd)
+    uint8_t wnd;
+  } send;
 
-  /// In order to avoid bloating frames with a uint64_t, the RTT is measured
-  /// only once "per window" and variables used for this measurement are kept
-  /// in the endpoint. To keep track of the frame used for RTT, the endpoint
-  /// keeps the sequence number of the frame as well as the timestamp at which
-  /// it was sent.
-  uint8_t rtt_frame_seq;
+  struct sl_cpc_ep_rtt rtt;
 
-  /// Timestamp at which the frame with sequence `rtt_frame_seq` was sent.
-  uint64_t rtt_sent_ticks;
+  struct {
+    /// Max payload length this endpoint is able to receive.
+    uint16_t local;
 
-  /// Max payload length this endpoint is able to receive.
-  uint16_t mtu;
-
-  /// Maximum payload length the remote endpoint is able to receive.
-  uint16_t remote_mtu;
+    /// Maximum payload length the remote endpoint is able to receive.
+    uint16_t remote;
+  } mtu;
 
   uint8_t ack;                       ///< ack
   uint8_t packet_re_transmit_count;  ///< packet re transmit count
   uint32_t re_transmit_timeout;      ///< re transmit timeout
-  uint64_t smoothed_rtt;             ///< smoothed rtt
-  uint64_t rtt_variation;            ///< rtt variation
   sli_cpc_timer_t re_transmit_timer; ///< re transmit timer
   sli_cpc_ep_state_t state;          ///< state
 
@@ -224,12 +263,14 @@ typedef struct sl_cpc_ep {
 #if (SL_CPC_DEBUG_EP_EVENT_COUNTERS == 1)
   sli_cpc_ep_debug_counters_t debug_counters;
 #endif
-#if defined(SL_CPC_KERNEL_PRESENT)
+#if defined(SL_CATALOG_KERNEL_PRESENT)
+  struct {
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-  alignas(4) uint8_t lock_cb[osMutexCbSize]; ///< lock cb
+    alignas(4) uint8_t lock_cb[osMutexCbSize]; ///< lock cb
 #endif
-  osMutexId_t lock;                   ///< lock
-  osSemaphoreId_t state_event_signal; ///< endpoint state has changed
+    osMutexId_t lock;                   ///< lock
+    osSemaphoreId_t state_event_signal; ///< endpoint state has changed
+  } kernel;
 #endif
 #if defined(SL_CATALOG_CPC_SECURITY_PRESENT)
   uint32_t frame_counter_rx;
@@ -272,12 +313,21 @@ sl_status_t sl_cpc_ep_init(sl_cpc_ep_t *ep, uint8_t id, uint16_t rx_size, sl_cpc
 /***************************************************************************/ /**
  * Deinitialize an endpoint.
  *
- * The endpoint must have been closed with @ref sl_cpc_ep_close, or never have
- * successfully called @ref sl_cpc_ep_listen / @ref sl_cpc_ep_connect.
+ * If the endpoint was opened with @ref sl_cpc_ep_listen or @ref sl_cpc_ep_connect,
+ * it must be closed with @ref sl_cpc_ep_close prior to calling this function.
+ * Note that @sl_cpc_ep_close is asynchronous, refer to its documentation for
+ * proper usage.
+ *
+ * After a successful return, the endpoint is invalid and must be reinitialized with
+ * @ref sl_cpc_ep_init before it can be used again.
  *
  * @param[in] ep Endpoint to deinitialize.
+ *
+ * @retval SL_STATUS_OK            Endpoint deinitialized.
+ * @retval SL_STATUS_INVALID_STATE Endpoint is still open, closing, or has
+ *                                 already been deinitialized.
  ******************************************************************************/
-void sl_cpc_ep_deinit(sl_cpc_ep_t *ep);
+sl_status_t sl_cpc_ep_deinit(sl_cpc_ep_t *ep);
 
 /***************************************************************************/ /**
  * Get an endpoint's ID.
@@ -329,13 +379,35 @@ sl_status_t sl_cpc_ep_pop_recv_buf(sl_cpc_ep_t *ep, sl_cpc_buf_t **out_buf);
 /***************************************************************************/ /**
  * Listen for an incoming connection on an endpoint.
  *
+ * If @p bus is set, the endpoint listens on that specific bus only.
+ *
+ * If @p bus is NULL, the endpoint listens on any bus. It is bound to the first
+ * bus that receives a connection for its ID.
+ *
+ * An endpoint that listens on a specific bus has priority over ones that listen
+ * on any bus. For example, if one endpoint listens for ID 10 on busX while
+ * another endpoint listens for ID 10 on any bus, the connection on busX will be
+ * routed to the endpoint that specifically listens for ID 10 on busX.
+ *
+ * Note that the same ID cannot be used by two endpoints on the same specific
+ * bus. For example, two endpoints cannot both listen for ID 10 on the same bus.
+ *
+ * However, several endpoints may listen for the same ID on any bus, because in
+ * this case each endpoint will be bound to a different bus for each connection.
+ * For example, if multiple endpoints listen for ID 10 on any bus, the first
+ * connection will be routed to the first endpoint, and the second connection
+ * will be routed to the second endpoint, and so on.
+ *
+ * @ref SL_CPC_EP_ID_CONTROL is reserved; the bus owns that endpoint.
+ *
  * @param[in] ep  Endpoint that will accept the connection.
- * @param[in] bus Bus the endpoint belongs to.
+ * @param[in] bus Bus to listen on, or NULL to listen on any bus.
  *
  * @retval SL_STATUS_OK                    Listen started successfully.
- * @retval SL_STATUS_NULL_POINTER          @p bus is NULL.
+ * @retval SL_STATUS_INVALID_PARAMETER     @p ep is the control endpoint.
  * @retval SL_STATUS_INVALID_STATE         Endpoint is not in a valid state to listen.
- * @retval SL_STATUS_ALREADY_INITIALIZED   Another endpoint with the same ID is open.
+ * @retval SL_STATUS_ALREADY_INITIALIZED   Another endpoint already listens for this ID
+ *                                         on @p bus.
  * @retval SL_STATUS_INVALID_CONFIGURATION Endpoint is not properly configured.
  ******************************************************************************/
 sl_status_t sl_cpc_ep_listen(sl_cpc_ep_t *ep, sl_cpc_bus_t *bus);
@@ -348,6 +420,7 @@ sl_status_t sl_cpc_ep_listen(sl_cpc_ep_t *ep, sl_cpc_bus_t *bus);
  *
  * @retval SL_STATUS_OK                    Connect started successfully.
  * @retval SL_STATUS_NULL_POINTER          @p bus is NULL.
+ * @retval SL_STATUS_INVALID_PARAMETER     @p ep is the control endpoint.
  * @retval SL_STATUS_INVALID_STATE         Endpoint is not in a valid state to connect.
  * @retval SL_STATUS_ALREADY_INITIALIZED   Another endpoint with the same ID is open.
  * @retval SL_STATUS_INVALID_CONFIGURATION Endpoint is not properly configured.
@@ -355,10 +428,16 @@ sl_status_t sl_cpc_ep_listen(sl_cpc_ep_t *ep, sl_cpc_bus_t *bus);
 sl_status_t sl_cpc_ep_connect(sl_cpc_ep_t *ep, sl_cpc_bus_t *bus);
 
 /***************************************************************************/ /**
- * Close an endpoint.
+ * Start the closure of an endpoint.
  *
- * Asynchronous; @ref SL_CPC_EP_EVENT_CLOSED is delivered when the endpoint can
- * be reused.
+ * Pending sends are cancelled and complete with status @ref SL_STATUS_TRANSMIT_INCOMPLETE.
+ * If the application needs to wait for buffers to be transmitted before
+ * closing, it must wait for @ref SL_CPC_EP_EVENT_SEND_DONE with status @ref
+ * SL_STATUS_OK for every outstanding send.
+ *
+ * When endpoint is closed, event callback is called with event @ref SL_CPC_EP_EVENT_CLOSED.
+ * It can then be re-opened with @ref sl_cpc_ep_listen or @ref sl_cpc_ep_connect,
+ * or destroyed with @ref sl_cpc_ep_deinit.
  *
  * @param[in] ep Endpoint to close.
  ******************************************************************************/

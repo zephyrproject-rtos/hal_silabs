@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sli_cpc_bus.c
  * @brief CPC Bus implementation.
  *******************************************************************************
  * # License
@@ -28,49 +28,55 @@
  *
  ******************************************************************************/
 
-#if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
-#endif
 #include "sl_status.h"
 
+#include "sli_cpc_assert.h"
 #include "sli_cpc_bus.h"
 #include "sli_cpc_control.h"
 #include "sli_cpc_debug.h"
 #include "sli_cpc_frame_list.h"
 
+#include "sli_cpc_port_pm.h"
+
 #if defined(SL_CATALOG_CPC_NG_WAKE_PRESENT)
 #include "sli_cpc_wake.h"
 #endif
 
-#if defined(SL_CPC_KERNEL_PRESENT)
+#if defined(SL_CATALOG_KERNEL_PRESENT)
 static void cpc_task(void *arg)
 {
   sl_cpc_bus_t *bus = (sl_cpc_bus_t *)arg;
 
   while (true) {
-    osSemaphoreAcquire(bus->event_signal, osWaitForever);
+    osSemaphoreAcquire(bus->kernel.event_signal, osWaitForever);
     sli_cpc_bus_process_action(bus);
   }
 }
-#endif
 
 /***************************************************************************/ /**
  * Allocate kernel-related resources for a CPC bus.
  *
+ * @param[in] bus  CPC bus.
+ *
  * @retval  SL_STATUS_OK    Resources allocated successfully.
  * @retval  Other sl_status_t if error occurred.
  ******************************************************************************/
-static sl_status_t init_kernel(sl_cpc_bus_t *bus)
+static sl_status_t init_kernel(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg)
 {
-#if defined(SL_CPC_KERNEL_PRESENT)
+  struct sl_cpc_bus_kernel *kernel = &bus->kernel;
   sl_status_t status = SL_STATUS_OK;
 
+  if ((cfg->task_stack_ptr == NULL) || (cfg->task_stack_len == 0U)) {
+    return SL_STATUS_INVALID_PARAMETER;
+  }
+
   const osMutexAttr_t ep_list_mutex_attr = {
-    .attr_bits = osMutexRecursive | osMutexPrioInherit,
+    .attr_bits = osMutexRecursive,
     .name = "CPC Endpoints List Lock",
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-    .cb_mem = &bus->eps_list_mutex_cb[0],
-    .cb_size = sizeof(bus->eps_list_mutex_cb),
+    .cb_mem = &kernel->eps_list_mutex_cb[0],
+    .cb_size = sizeof(kernel->eps_list_mutex_cb),
 #else
     .cb_mem = NULL,
     .cb_size = 0U,
@@ -78,11 +84,11 @@ static sl_status_t init_kernel(sl_cpc_bus_t *bus)
   };
 
   const osMutexAttr_t transmit_queue_mutex_attr = {
-    .attr_bits = osMutexRecursive | osMutexPrioInherit,
+    .attr_bits = osMutexRecursive,
     .name = "CPC Transmit Queue Lock",
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-    .cb_mem = &bus->transmit_queue_mutex_cb[0],
-    .cb_size = sizeof(bus->transmit_queue_mutex_cb),
+    .cb_mem = &kernel->transmit_queue_mutex_cb[0],
+    .cb_size = sizeof(kernel->transmit_queue_mutex_cb),
 #else
     .cb_mem = NULL,
     .cb_size = 0U,
@@ -91,8 +97,8 @@ static sl_status_t init_kernel(sl_cpc_bus_t *bus)
 
   const osSemaphoreAttr_t event_signal_semaphore_attr = {
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-    .cb_mem = &bus->event_signal_semaphore_cb[0],
-    .cb_size = sizeof(bus->event_signal_semaphore_cb),
+    .cb_mem = &kernel->event_signal_semaphore_cb[0],
+    .cb_size = sizeof(kernel->event_signal_semaphore_cb),
 #else
     .cb_mem = NULL,
     .cb_size = 0U,
@@ -101,40 +107,38 @@ static sl_status_t init_kernel(sl_cpc_bus_t *bus)
 
   const osThreadAttr_t task_attr = {
     .name = "CPC Bus",
-    .priority = SL_CPC_TASK_PRIORITY,
+    .priority = cfg->task_priority,
+    .stack_mem = cfg->task_stack_ptr,
+    .stack_size = cfg->task_stack_len,
 #if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
-    .stack_mem = &bus->thread_stack[0],
-    .stack_size = sizeof(bus->thread_stack),
-    .cb_mem = &bus->thread_cb[0],
-    .cb_size = sizeof(bus->thread_cb),
+    .cb_mem = &kernel->thread_cb[0],
+    .cb_size = sizeof(kernel->thread_cb),
 #else
-    .stack_mem = NULL,
-    .stack_size = 0U,
     .cb_mem = NULL,
     .cb_size = 0U,
 #endif // SL_CATALOG_CMSIS_OS_COMMON_PRESENT
   };
 
-  bus->ep_list_lock = osMutexNew(&ep_list_mutex_attr);
-  if (bus->ep_list_lock == 0) {
+  kernel->ep_list_lock = osMutexNew(&ep_list_mutex_attr);
+  if (kernel->ep_list_lock == 0) {
     status = SL_STATUS_ALLOCATION_FAILED;
     goto exit;
   }
 
-  bus->transmit_queue_lock = osMutexNew(&transmit_queue_mutex_attr);
-  if (bus->transmit_queue_lock == 0) {
+  kernel->transmit_queue_lock = osMutexNew(&transmit_queue_mutex_attr);
+  if (kernel->transmit_queue_lock == 0) {
     status = SL_STATUS_ALLOCATION_FAILED;
     goto free_list_lock;
   }
 
-  bus->event_signal = osSemaphoreNew(1, 0u, &event_signal_semaphore_attr);
-  if (bus->event_signal == 0) {
+  kernel->event_signal = osSemaphoreNew(1, 0u, &event_signal_semaphore_attr);
+  if (kernel->event_signal == 0) {
     status = SL_STATUS_ALLOCATION_FAILED;
     goto free_transmit_queue_lock;
   }
 
-  bus->thread_id = osThreadNew(&cpc_task, (void *)bus, &task_attr);
-  if (bus->thread_id == NULL) {
+  kernel->thread_id = osThreadNew(&cpc_task, bus, &task_attr);
+  if (kernel->thread_id == NULL) {
     status = SL_STATUS_ALLOCATION_FAILED;
     goto free_event_signal;
   }
@@ -142,21 +146,16 @@ static sl_status_t init_kernel(sl_cpc_bus_t *bus)
   goto exit;
 
 free_event_signal:
-  osSemaphoreDelete(bus->event_signal);
+  osSemaphoreDelete(kernel->event_signal);
 
 free_transmit_queue_lock:
-  osMutexDelete(bus->transmit_queue_lock);
+  osMutexDelete(kernel->transmit_queue_lock);
 
 free_list_lock:
-  osMutexDelete(bus->ep_list_lock);
+  osMutexDelete(kernel->ep_list_lock);
 
 exit:
   return status;
-#else
-  (void)bus;
-
-  return SL_STATUS_OK;
-#endif // SL_CPC_KERNEL_PRESENT
 }
 
 /***************************************************************************/ /**
@@ -164,52 +163,64 @@ exit:
  ******************************************************************************/
 static void deinit_kernel(const sl_cpc_bus_t *bus)
 {
-#if defined(SL_CPC_KERNEL_PRESENT)
-  osThreadTerminate(bus->thread_id);
-  osSemaphoreDelete(bus->event_signal);
-  osMutexDelete(bus->transmit_queue_lock);
-  osMutexDelete(bus->ep_list_lock);
-#else
-  (void)bus;
-#endif // SL_CPC_KERNEL_PRESENT
+  const struct sl_cpc_bus_kernel *kernel = &bus->kernel;
+  osThreadTerminate(kernel->thread_id);
+  osSemaphoreDelete(kernel->event_signal);
+  osMutexDelete(kernel->transmit_queue_lock);
+  osMutexDelete(kernel->ep_list_lock);
 }
+#endif // SL_CATALOG_KERNEL_PRESENT
 
 /***************************************************************************/ /**
  * Acquire / release the wake source the bus needs to receive bus traffic.
  * When the CPC wake component is present we hand off to it; otherwise we hold
  * an EM1 requirement so the device doesn't drop into deep sleep.
  ******************************************************************************/
-#if defined(SL_CATALOG_CPC_NG_WAKE_PRESENT)
-static sl_status_t init_wake(sl_cpc_bus_t *bus)
+static sl_status_t init_wake(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg)
 {
-  return sli_cpc_wake_init(bus);
-}
+  sl_status_t status;
 
-static void deinit_wake(sl_cpc_bus_t *bus)
-{
-  sli_cpc_wake_deinit(bus);
-}
-#else
-static sl_status_t init_wake(const sl_cpc_bus_t *bus)
-{
-  (void)bus;
+#if defined(SL_CATALOG_CPC_NG_SLEEPY_REMOTE_PRESENT)
+  bus->sleepy_remote.mode = cfg->wake_out_mode;
+  bus->sleepy_remote.pin.config = cfg->wake_out_pin;
+  bus->sleepy_remote.delay_us = cfg->wake_out_delay_us;
 
-#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
-  sl_power_manager_add_em_requirement(SL_POWER_MANAGER_EM1);
+  if (cfg->wake_out_mode != SL_CPC_WAKE_OUT_DISABLED) {
+    status = sli_cpc_sleepy_remote_init(&bus->sleepy_remote);
+    if (status != SL_STATUS_OK) {
+      return status;
+    }
+  }
 #endif
+
+  status = sli_cpc_bus_pm_runtime_init(bus, cfg);
+  if (status != SL_STATUS_OK) {
+#if defined(SL_CATALOG_CPC_NG_SLEEPY_REMOTE_PRESENT)
+    if (cfg->wake_out_mode != SL_CPC_WAKE_OUT_DISABLED) {
+      sli_cpc_sleepy_remote_deinit(&bus->sleepy_remote);
+    }
+#endif
+
+    return status;
+  }
 
   return SL_STATUS_OK;
 }
 
-static void deinit_wake(const sl_cpc_bus_t *bus)
+static void deinit_wake(sl_cpc_bus_t *bus)
 {
+#if !defined(SL_CATALOG_CPC_NG_SLEEPY_REMOTE_PRESENT) && !defined(SL_CATALOG_CPC_NG_PM_RUNTIME_PRESENT)
   (void)bus;
+#endif
 
-#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
-  sl_power_manager_remove_em_requirement(SL_POWER_MANAGER_EM1);
+#if defined(SL_CATALOG_CPC_NG_SLEEPY_REMOTE_PRESENT)
+  if (bus->sleepy_remote.mode != SL_CPC_WAKE_OUT_DISABLED) {
+    sli_cpc_sleepy_remote_deinit(&bus->sleepy_remote);
+  }
 #endif
+
+  sli_cpc_bus_pm_runtime_deinit(bus);
 }
-#endif
 
 /***************************************************************************/ /**
  * Early init allocation, set up software variables and enable driver's hardware.
@@ -247,7 +258,7 @@ static sl_status_t init_early(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg)
   sli_cpc_dispatcher_init_handle(&bus->callback_dispatcher_handle, bus);
   sli_cpc_dispatcher_init_handle(&bus->retransmit_dispatcher_handle, bus);
 
-  status = init_wake(bus);
+  status = init_wake(bus, cfg);
   if (status != SL_STATUS_OK) {
     goto deinit_mempool;
   }
@@ -282,7 +293,11 @@ static void deinit_early(sl_cpc_bus_t *bus)
  ******************************************************************************/
 static sl_status_t init_late(sl_cpc_bus_t *bus)
 {
-  return bus->drv_ops->init(bus);
+  if (bus->drv_ops->init) {
+    return bus->drv_ops->init(bus);
+  }
+
+  return SL_STATUS_OK;
 }
 
 /***************************************************************************/ /**
@@ -290,14 +305,9 @@ static sl_status_t init_late(sl_cpc_bus_t *bus)
  ******************************************************************************/
 static void deinit_late(sl_cpc_bus_t *bus)
 {
-  // system endpoint doesn't have a deinit function
-#if defined(SL_CATALOG_CPC_NG_PRIMARY_PRESENT)
   if (bus->drv_ops->deinit) {
     bus->drv_ops->deinit(bus);
   }
-#else
-  (void)bus;
-#endif
 }
 
 /***************************************************************************/ /**
@@ -329,10 +339,12 @@ sl_status_t sli_cpc_bus_init(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg, 
 
   bus->drv_ops = drv_ops;
 
-  status = init_kernel(bus);
+#if defined(SL_CATALOG_KERNEL_PRESENT)
+  status = init_kernel(bus, cfg);
   if (status != SL_STATUS_OK) {
     goto exit;
   }
+#endif
 
   status = init_early(bus, cfg);
   if (status != SL_STATUS_OK) {
@@ -349,9 +361,10 @@ sl_status_t sli_cpc_bus_init(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg, 
 early_deinit:
   deinit_early(bus);
 kernel_deinit:
+#if defined(SL_CATALOG_KERNEL_PRESENT)
   deinit_kernel(bus);
-
 exit:
+#endif
   return status;
 }
 
@@ -362,7 +375,130 @@ void sli_cpc_bus_deinit(sl_cpc_bus_t *bus)
 {
   deinit_late(bus);
   deinit_early(bus);
+#if defined(SL_CATALOG_KERNEL_PRESENT)
   deinit_kernel(bus);
+#endif
+}
+
+/***************************************************************************/ /**
+ * Initialize runtime PM for the bus (device wake path).
+ ******************************************************************************/
+sl_status_t sli_cpc_bus_pm_runtime_init(sl_cpc_bus_t *bus, const sl_cpc_bus_config_t *cfg)
+{
+  sl_status_t status = SL_STATUS_OK;
+  bool configured = false;
+
+#if defined(SL_CATALOG_CPC_NG_PM_RUNTIME_PRESENT)
+  bus->pm_runtime.mode = cfg->power_mode;
+  bus->pm_runtime.pin.config = cfg->wake_in_pin;
+  bus->pm_runtime.response = cfg->wake_in_response;
+
+  if (cfg->power_mode == SL_CPC_POWER_MODE_WAKE_FROM_GPIO) {
+    status = sli_cpc_wake_from_gpio_init(&bus->pm_runtime);
+    configured = true;
+  } else if (cfg->power_mode == SL_CPC_POWER_MODE_ALWAYS_ON && bus->drv_ops->pm_runtime_resume != NULL) {
+    status = bus->drv_ops->pm_runtime_resume(bus);
+    if (status == SL_STATUS_OK) {
+      configured = true;
+    }
+  }
+#else
+  (void)bus;
+  (void)cfg;
+#endif
+
+  if (!configured) {
+    // No device wake path; keep the core out of deep sleep.
+    sli_cpc_port_pm_runtime_get(bus);
+  }
+
+  return status;
+}
+
+/***************************************************************************/ /**
+ * Deinitialize runtime PM for the bus.
+ ******************************************************************************/
+void sli_cpc_bus_pm_runtime_deinit(sl_cpc_bus_t *bus)
+{
+  bool configured = false;
+
+#if defined(SL_CATALOG_CPC_NG_PM_RUNTIME_PRESENT)
+  if (bus->pm_runtime.mode == SL_CPC_POWER_MODE_WAKE_FROM_GPIO) {
+    sli_cpc_wake_from_gpio_deinit(&bus->pm_runtime);
+    configured = true;
+  } else if (bus->pm_runtime.mode == SL_CPC_POWER_MODE_ALWAYS_ON && bus->drv_ops->pm_runtime_suspend != NULL) {
+    bus->drv_ops->pm_runtime_suspend(bus);
+    configured = true;
+  }
+#else
+  (void)bus;
+#endif
+
+  if (!configured) {
+    sli_cpc_port_pm_runtime_put(bus);
+  }
+}
+
+/***************************************************************************/ /**
+ * Acquire a runtime PM reference on the bus driver.
+ ******************************************************************************/
+void sli_cpc_bus_pm_runtime_get(sl_cpc_bus_t *bus)
+{
+  SLI_CPC_ASSERT(bus != NULL);
+
+#if defined(SL_CATALOG_CPC_NG_PM_RUNTIME_PRESENT)
+  if (bus->pm_runtime.mode != SL_CPC_POWER_MODE_WAKE_FROM_GPIO) {
+    return;
+  }
+
+  bus->pm_runtime.ref_cnt++;
+  if (bus->pm_runtime.ref_cnt > 1) {
+    return;
+  }
+
+  if (bus->drv_ops->pm_runtime_resume != NULL) {
+    sl_status_t status;
+
+    status = bus->drv_ops->pm_runtime_resume(bus);
+    if (status != SL_STATUS_OK) {
+      SLI_CPC_PANIC("Failed to pm runtime resume driver, status 0x%lx", status);
+      bus->pm_runtime.ref_cnt--;
+    }
+  } else {
+    sli_cpc_port_pm_runtime_get(bus);
+  }
+#else
+  (void)bus;
+#endif
+}
+
+/***************************************************************************/ /**
+ * Release a runtime PM reference on the bus driver.
+ ******************************************************************************/
+void sli_cpc_bus_pm_runtime_put(sl_cpc_bus_t *bus)
+{
+  SLI_CPC_ASSERT(bus != NULL);
+
+#if defined(SL_CATALOG_CPC_NG_PM_RUNTIME_PRESENT)
+  if (bus->pm_runtime.mode != SL_CPC_POWER_MODE_WAKE_FROM_GPIO) {
+    return;
+  }
+
+  SLI_CPC_ASSERT(bus->pm_runtime.ref_cnt > 0);
+
+  bus->pm_runtime.ref_cnt--;
+  if (bus->pm_runtime.ref_cnt > 0) {
+    return;
+  }
+
+  if (bus->drv_ops->pm_runtime_suspend != NULL) {
+    bus->drv_ops->pm_runtime_suspend(bus);
+  } else {
+    sli_cpc_port_pm_runtime_put(bus);
+  }
+#else
+  (void)bus;
+#endif
 }
 
 /***************************************************************************/ /**
@@ -380,7 +516,7 @@ sl_status_t sl_cpc_bus_start(sl_cpc_bus_t *bus)
     return status;
   }
 
-  return bus->ctrl.ops->init(&bus->ctrl, bus);
+  return bus->ctrl.ops->init(&bus->ctrl);
 }
 
 /***************************************************************************/ /**

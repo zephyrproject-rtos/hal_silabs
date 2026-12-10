@@ -54,8 +54,8 @@ extern "C" {
  *
  * @param timer The same `sli_cpc_timer_t` object pointer that was
  *        passed to `sli_cpc_timer_start()`, `sli_cpc_timer_start_timer_ms()`,
- *        or `sli_cpc_timer_restart()`. Ports must not substitute a backend
- *        timer object for this pointer.
+ *        `sli_cpc_timer_start_timer_us()`, or `sli_cpc_timer_restart()`.
+ *        Ports must not substitute a backend timer object for this pointer.
  * @param data The `callback_data` pointer passed when the timer was started
  *        or restarted.
  ******************************************************************************/
@@ -150,6 +150,21 @@ sl_status_t sli_cpc_timer_start(sli_cpc_timer_t *timer, uint32_t timeout, sli_cp
  * @return SL_STATUS_OK if successful.
  *****************************************************************************/
 sl_status_t sli_cpc_timer_start_timer_ms(sli_cpc_timer_t *timer, uint32_t timeout_ms, sli_cpc_timer_callback_t callback,
+                                         void *callback_data);
+
+/**************************************************************************/ /**
+ * Starts a 32 bits timer with a microsecond timeout.
+ *
+ * @param timer Timer handle. The same pointer is passed to
+ *        @p callback when the timer expires.
+ * @param timeout_us Timer timeout, in microseconds.
+ * @param callback Callback function that will be called when
+ *        timeout expires.
+ * @param callback_data Pointer to user data that will be passed to callback.
+ *
+ * @return SL_STATUS_OK if successful.
+ *****************************************************************************/
+sl_status_t sli_cpc_timer_start_timer_us(sli_cpc_timer_t *timer, uint32_t timeout_us, sli_cpc_timer_callback_t callback,
                                          void *callback_data);
 
 /***************************************************************************/ /**

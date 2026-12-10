@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sli_cpc.h
  * @brief CPC Internal Definitions
  *******************************************************************************
  * # License
@@ -36,9 +36,7 @@
 
 #include "sl_common.h"
 #include "sl_compiler.h"
-#if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
-#endif
 #include "sl_cpc_config.h"
 #include "sl_slist.h"
 #include "sl_status.h"
@@ -48,11 +46,9 @@
 #include "sli_cpc_hdr.h"
 #include "sli_cpc_timer.h"
 
-#if defined(SL_CPC_KERNEL_PRESENT)
+#if defined(SL_CATALOG_KERNEL_PRESENT)
 #include "cmsis_os2.h"
-#if defined(SL_CATALOG_CMSIS_OS_COMMON_PRESENT)
 #include "sl_cmsis_os2_common.h"
-#endif
 #endif
 
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
@@ -77,17 +73,6 @@ extern "C" {
 #define SLI_CPC_WINDOW_PROBE_MAX 10
 
 /******************************************************************************/
-/*                                   Enums                                    */
-/******************************************************************************/
-
-typedef enum sli_cpc_signal_type {
-  SLI_CPC_SIGNAL_RX,
-  SLI_CPC_SIGNAL_TX,
-  SLI_CPC_SIGNAL_CLOSED,
-  SLI_CPC_SIGNAL_SYSTEM,
-} sli_cpc_signal_type_t;
-
-/******************************************************************************/
 /*                                    APIs                                    */
 /******************************************************************************/
 
@@ -95,11 +80,19 @@ typedef enum sli_cpc_signal_type {
  * Send a standalone ACK on an endpoint (no payload, no ACK request).
  *
  * @param[in] ep  Endpoint that sends the ACK.
- *
- * @retval SL_STATUS_OK  ACK queued for transmission.
- * @retval Other         Allocation or internal error.
  ******************************************************************************/
-sl_status_t sli_cpc_ep_send_ack(sl_cpc_ep_t *ep);
+void sli_cpc_ep_send_ack(sl_cpc_ep_t *ep);
+
+/***************************************************************************/ /**
+ * Send a standalone wake-acknowledge ACK on an endpoint.
+ *
+ * Same as @ref sli_cpc_ep_send_ack, with the WAKE control bit set. On TX
+ * allocation failure, the send is deferred via the endpoint's pending-ACK
+ * path and retried with the WAKE bit preserved.
+ *
+ * @param[in] ep  Endpoint that sends the wake ACK.
+ ******************************************************************************/
+void sli_cpc_ep_send_wake_ack(sl_cpc_ep_t *ep);
 
 /***************************************************************************/ /**
  * Run the process loop for the specified bus.

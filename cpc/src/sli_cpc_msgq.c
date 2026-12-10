@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sli_cpc_msgq.c
  * @brief CPC Message Queue Implementation.
  *******************************************************************************
  * # License
@@ -77,6 +77,30 @@ void sl_cpc_msgq_push(sl_cpc_msgq_t *msgq, sl_cpc_buf_t *buf)
   }
 
   msgq->tail = &c_end->node;
+  msgq->len++;
+  MCU_EXIT_ATOMIC();
+}
+
+void sl_cpc_msgq_push_front(sl_cpc_msgq_t *msgq, sl_cpc_buf_t *buf)
+{
+  sl_cpc_buf_t *c_end;
+  MCU_DECLARE_IRQ_STATE;
+
+  SLI_CPC_ASSERT(msgq != NULL);
+
+  if (buf == NULL) {
+    return;
+  }
+
+  c_end = chain_tail(buf);
+
+  MCU_ENTER_ATOMIC();
+  c_end->node.node = msgq->head;
+  if (msgq->tail == NULL) {
+    msgq->tail = &c_end->node;
+  }
+
+  msgq->head = &buf->node;
   msgq->len++;
   MCU_EXIT_ATOMIC();
 }

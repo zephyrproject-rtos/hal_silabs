@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sl_cpc.h
  * @brief CPC public API.
  *******************************************************************************
  * # License
@@ -33,9 +33,7 @@
 
 #include <stdbool.h>
 
-#if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
-#endif
 #include "sl_status.h"
 
 #include "sl_cpc_buf.h"
@@ -59,16 +57,25 @@ extern "C" {
  ******************************************************************************/
 
 /***************************************************************************/ /**
+ * Bare-metal process action.
+ *
+ * Iterates over all CPC bus instances.
+ ******************************************************************************/
+#if !defined(SL_CATALOG_KERNEL_PRESENT) || defined(DOXYGEN)
+void sl_cpc_service_process_action(void);
+#endif
+
+/***************************************************************************/ /**
  * Check if the system is ok to sleep.
  ******************************************************************************/
-#if (!defined(SL_CPC_KERNEL_PRESENT) && defined(SL_CATALOG_POWER_MANAGER_PRESENT)) || defined(DOXYGEN)
+#if (!defined(SL_CATALOG_KERNEL_PRESENT) && defined(SL_CATALOG_POWER_MANAGER_PRESENT)) || defined(DOXYGEN)
 bool sl_cpc_is_ok_to_sleep(void);
 #endif
 
 /***************************************************************************/ /**
  * Sleep on ISR exit.
  ******************************************************************************/
-#if (!defined(SL_CPC_KERNEL_PRESENT) && defined(SL_CATALOG_POWER_MANAGER_PRESENT)) || defined(DOXYGEN)
+#if (!defined(SL_CATALOG_KERNEL_PRESENT) && defined(SL_CATALOG_POWER_MANAGER_PRESENT)) || defined(DOXYGEN)
 sl_power_manager_on_isr_exit_t sl_cpc_sleep_on_isr_exit(void);
 #endif
 

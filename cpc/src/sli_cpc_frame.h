@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sli_cpc_frame.h
  * @brief CPC frame accessors and pool API.
  *******************************************************************************
  * # License
@@ -37,7 +37,6 @@
 #include "sl_cpc.h"
 #include "sl_cpc_frame.h"
 #include "sli_cpc_assert.h"
-#include "sli_cpc_crc.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -57,25 +56,6 @@ static inline void sli_cpc_frame_init(sl_cpc_frame_t *frame)
   memset(frame, 0, sizeof(*frame));
 
   frame->ref_count = 1;
-}
-
-/**
- * @brief Get a pointer to the CPC header inside a frame.
- */
-static inline sli_cpc_hdr_t *sli_cpc_frame_get_header(sl_cpc_frame_t *frame)
-{
-  return &frame->hdr;
-}
-
-/**
- * @brief Compute payload checksum in software.
- *
- * @param[in] buf Buffer.
- * @return The computed checksum.
- */
-static inline uint16_t sli_cpc_get_csum_payload(const sl_cpc_buf_t *buf)
-{
-  return sli_cpc_get_crc_sw(buf->ptr, buf->len);
 }
 
 /**
@@ -111,14 +91,6 @@ static inline void sli_cpc_frame_put_ref(sl_cpc_frame_t **frame_ptr)
       *frame_ptr = NULL;
     }
   }
-}
-
-/**
- * @brief Get the endpoint associated with a frame, or NULL.
- */
-static inline sl_cpc_ep_t *sli_cpc_frame_get_ep(const sl_cpc_frame_t *frame)
-{
-  return frame->ep;
 }
 
 /******************************************************************************/

@@ -1,5 +1,5 @@
 /**
- * @file
+ * @file sli_cpc_hdr.h
  * @brief CPC data link header definitions and utilities.
  *******************************************************************************
  * # License
@@ -73,9 +73,12 @@ static_assert(SL_CPC_EP_MAX_PAYLOAD_SIZE <= UINT16_MAX,
 #define SLI_CPC_CONTROL_SYN_Pos 4U
 #define SLI_CPC_CONTROL_SYN_Msk 0x10UL
 
+#define SLI_CPC_CONTROL_WAKE_Pos 3U
+#define SLI_CPC_CONTROL_WAKE_Msk 0x08UL
+
 #define SLI_CPC_CONTROL_RFU_Pos 0U
 #define SLI_CPC_CONTROL_RFU_Msk \
-  (~(SLI_CPC_CONTROL_REQUEST_ACK_Msk | SLI_CPC_CONTROL_RESET_Msk | SLI_CPC_CONTROL_SYN_Msk))
+  (~(SLI_CPC_CONTROL_REQUEST_ACK_Msk | SLI_CPC_CONTROL_RESET_Msk | SLI_CPC_CONTROL_SYN_Msk | SLI_CPC_CONTROL_WAKE_Msk))
 
 /******************************************************************************/
 /*                                   Types                                    */
@@ -143,86 +146,6 @@ static inline void sli_cpc_header_set_address(sli_cpc_hdr_t *hdr, uint16_t addre
 /******************************************************************************/
 
 /**
- * @brief Get sequence number from header
- * @param hdr Pointer to CPC header structure
- * @return 8-bit sequence number (0-255)
- */
-static inline uint8_t sli_cpc_header_get_seq(const sli_cpc_hdr_t *hdr)
-{
-  return hdr->seq;
-}
-
-/**
- * @brief Get acknowledgment number from header
- * @param hdr Pointer to CPC header structure
- * @return 8-bit acknowledgment number (0-255)
- */
-static inline uint8_t sli_cpc_header_get_ack(const sli_cpc_hdr_t *hdr)
-{
-  return hdr->ack;
-}
-
-/**
- * @brief Get control byte from header
- * @param hdr Pointer to CPC header structure
- * @return 8-bit control byte
- */
-static inline uint8_t sli_cpc_header_get_control(const sli_cpc_hdr_t *hdr)
-{
-  return hdr->ctrl;
-}
-
-/**
- * @brief Set control byte in header
- * @param hdr Pointer to CPC header structure
- * @param control 8-bit control byte value
- */
-static inline void sli_cpc_header_set_control(sli_cpc_hdr_t *hdr, uint8_t control)
-{
-  hdr->ctrl = control;
-}
-
-/**
- * @brief Get RX window from header
- * @param hdr Pointer to CPC header structure
- * @return 8-bit RX window value
- */
-static inline uint8_t sli_cpc_header_get_rx_wnd(const sli_cpc_hdr_t *hdr)
-{
-  return hdr->rx_wnd;
-}
-
-/**
- * @brief Set RX window in header
- * @param hdr Pointer to CPC header structure
- * @param rx_wnd 8-bit RX window value
- */
-static inline void sli_cpc_header_set_rx_wnd(sli_cpc_hdr_t *hdr, uint8_t rx_wnd)
-{
-  hdr->rx_wnd = rx_wnd;
-}
-
-/**
- * @brief Set sequence number in header
- * @param hdr Pointer to CPC header structure
- * @param seq 8-bit sequence number (0-255)
- */
-static inline void sli_cpc_header_set_seq(sli_cpc_hdr_t *hdr, uint8_t seq)
-{
-  hdr->seq = seq;
-}
-
-/**
- * @brief Set acknowledgment number in header
- * @param hdr Pointer to CPC header structure
- * @param ack 8-bit acknowledgment number (0-255)
- */
-static inline void sli_cpc_header_set_ack(sli_cpc_hdr_t *hdr, uint8_t ack)
-{
-  hdr->ack = ack;
-}
-
-/**
  * @brief Check if acknowledgment is requested
  * @param hdr Pointer to CPC header structure
  * @return true if ACK requested
@@ -240,6 +163,11 @@ static inline bool sli_cpc_header_is_reset(const sli_cpc_hdr_t *hdr)
 static inline bool sli_cpc_header_is_syn(const sli_cpc_hdr_t *hdr)
 {
   return SLI_CPC_FIELD_GET(SLI_CPC_CONTROL_SYN, hdr->ctrl) != 0;
+}
+
+static inline bool sli_cpc_header_is_wake(const sli_cpc_hdr_t *hdr)
+{
+  return SLI_CPC_FIELD_GET(SLI_CPC_CONTROL_WAKE, hdr->ctrl) != 0;
 }
 
 /**
@@ -281,6 +209,20 @@ static inline void sli_cpc_header_set_syn(sli_cpc_hdr_t *hdr, bool syn)
     hdr->ctrl |= SLI_CPC_FIELD_PREP(SLI_CPC_CONTROL_SYN, 1);
   } else {
     hdr->ctrl &= ~SLI_CPC_FIELD_PREP(SLI_CPC_CONTROL_SYN, 1);
+  }
+}
+
+/**
+ * @brief Set wake bit
+ * @param hdr Pointer to CPC header structure
+ * @param wake true to mark a wake-acknowledge frame, false otherwise
+ */
+static inline void sli_cpc_header_set_wake(sli_cpc_hdr_t *hdr, bool wake)
+{
+  if (wake) {
+    hdr->ctrl |= SLI_CPC_FIELD_PREP(SLI_CPC_CONTROL_WAKE, 1);
+  } else {
+    hdr->ctrl &= ~SLI_CPC_FIELD_PREP(SLI_CPC_CONTROL_WAKE, 1);
   }
 }
 

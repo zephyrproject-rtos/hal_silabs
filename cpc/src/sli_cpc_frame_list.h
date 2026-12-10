@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sli_cpc_frame_list.h
  * @brief CPC frame list helpers.
  *******************************************************************************
  * # License
@@ -59,6 +59,15 @@ extern "C" {
  * @note It is not safe to manipulate the list while iterating.
  */
 #define SLI_CPC_FRAME_LIST_FOR_EACH(list, cur) SLI_CPC_LIST_FOR_EACH((list), (cur), sl_cpc_frame_t, bus_node)
+
+/**
+ * @brief Iterate from a given frame through the rest of its list.
+ *
+ * @note Includes @p start; NULL produces no iterations. It is not safe to
+ * manipulate the list while iterating.
+ */
+#define SLI_CPC_FRAME_LIST_FOR_EACH_FROM(start, cur) \
+  for ((cur) = (start); (cur) != NULL; (cur) = SLI_CPC_FRAME_FROM_BUS_ENTRY((cur)->bus_node.node))
 
 /**
  * @brief Iterate over a frame list with safe removal of the current element.

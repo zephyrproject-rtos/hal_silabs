@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sli_cpc_frame.c
  * @brief CPC frame allocation and pool management.
  *******************************************************************************
  * # License
@@ -33,9 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
-#endif
 #include "sl_memory_manager.h"
 #include "sl_status.h"
 
@@ -44,7 +42,6 @@
 #include "sli_cpc_ep.h"
 #include "sli_cpc_frame.h"
 #include "sli_cpc_log.h"
-#include "sli_cpc_panic.h"
 
 static_assert((offsetof(sl_cpc_frame_t, hdr) % SL_CPC_BUF_MIN_ALIGNMENT) == 0U,
               "CPC frame header must be aligned for ADMA");

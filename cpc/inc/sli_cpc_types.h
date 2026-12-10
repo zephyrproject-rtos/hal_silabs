@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sli_cpc_types.h
  * @brief CPC shared types
  *******************************************************************************
  * # License
@@ -34,9 +34,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
-#endif
 #include "sl_cpc_config.h"
 #include "sl_slist.h"
 #include "sl_status.h"
@@ -196,13 +194,14 @@ typedef enum sli_cpc_ep_state {
  *     +---+---+---+---+---+---+---+---+
  *     | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
  *     +---+---+---+---+---+---+---+---+
- *     |rsv|rst|ack|syn|   reserved    |
- *     +---+---+-----------------------+
+ *     |rsv|ack|rst|syn|wke|  reserved |
+ *     +---+---+---+---+---+-----------+
  *     - Bit 7: Reserved
- *     - Bit 6: Reset
- *     - Bit 5: Request ACK
+ *     - Bit 6: Request ACK
+ *     - Bit 5: Reset
  *     - Bit 4: SYN
- *     - Bits [3..0]: Reserved for future use
+ *     - Bit 3: Wake acknowledge
+ *     - Bits [2..0]: Reserved for future use
  */
 typedef struct sli_cpc_hdr {
   uint8_t size_le[2];

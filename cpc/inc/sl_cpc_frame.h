@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sl_cpc_frame.h
  * @brief CPC frame structure.
  *******************************************************************************
  * # License
@@ -35,9 +35,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
-#endif
 #include "sl_slist.h"
 #include "sl_status.h"
 
@@ -94,7 +92,7 @@ typedef struct sl_cpc_frame {
 #endif
 
   /// Payload checksum.
-  uint16_t payload_csum;
+  uint8_t payload_csum_le[2];
 
   /// RX validity / TX cached-state for payload checksum.
   bool payload_csum_is_valid;

@@ -1,5 +1,5 @@
 /***************************************************************************/ /**
- * @file
+ * @file sl_cpc_msgq.h
  * @brief CPC message queue.
  *******************************************************************************
  * # License
@@ -38,7 +38,8 @@
  * @ref sl_cpc_msgq_push() enqueues one chain (a single @ref sl_cpc_buf_t or a
  * head linked with @ref sl_cpc_buf_chain()). Each @ref sl_cpc_msgq_pop() removes
  * the oldest chain and returns its head; segment links inside that chain are
- * unchanged.
+ * unchanged. @ref sl_cpc_msgq_push_front() puts a chain back at the head of
+ * the queue so it is the next one popped.
  *
  * Typical use is to defer handling of @c SL_CPC_EP_EVENT_RECV buffers
  * out of the CPC callback into a main loop or worker task.
@@ -132,6 +133,18 @@ void sl_cpc_msgq_init(sl_cpc_msgq_t *msgq);
  * @param[in] buf  Head of the buffer chain.
  ******************************************************************************/
 void sl_cpc_msgq_push(sl_cpc_msgq_t *msgq, sl_cpc_buf_t *buf);
+
+/***************************************************************************/ /**
+ * @brief Push a buffer chain to the front of message queue.
+ *
+ * The chain becomes the next entry returned by @ref sl_cpc_msgq_pop(). Use it
+ * to return a chain that was popped but could not be handled yet.
+ *
+ * @param[in] msgq Message queue; must not be @c NULL.
+ * @param[in] buf  Head of the buffer chain. May be @c NULL, in which case
+ *                 nothing is enqueued.
+ ******************************************************************************/
+void sl_cpc_msgq_push_front(sl_cpc_msgq_t *msgq, sl_cpc_buf_t *buf);
 
 /***************************************************************************/ /**
  * @brief Pop a buffer chain from message queue.
