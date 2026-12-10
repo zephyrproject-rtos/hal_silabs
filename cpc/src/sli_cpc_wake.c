@@ -344,24 +344,26 @@ void sli_cpc_sleepy_remote_allow_sleep(sl_cpc_bus_t *bus)
 void sli_cpc_sleepy_remote_rx_ack(sl_cpc_bus_t *bus, const sli_cpc_hdr_t *hdr)
 {
   sli_cpc_sleepy_remote_t *wake = &bus->sleepy_remote;
+  MCU_DECLARE_IRQ_STATE;
 
-  if (wake->mode != SL_CPC_WAKE_OUT_MODE_CONFIRM) {
+  if (wake->mode != SL_CPC_WAKE_OUT_MODE_CONFIRM || !is_wake_ack_frame(hdr)) {
     return;
   }
 
+  // Serialize confirmation with the timer ISR, which releases the wake pin.
+  MCU_ENTER_ATOMIC();
   if (wake->state != SLI_CPC_SLEEPY_REMOTE_STATE_WAITING_ACK) {
     // A frame received while sleep is allowed was sent by a sleepy remote that woke up
     // on its own. It may go back to sleep right after, so it cannot be
     // considered awake.
+    MCU_EXIT_ATOMIC();
     return;
   }
 
-  // Any inbound frame proves that the sleepy remote is awake.
-  if (is_wake_ack_frame(hdr)) {
-    sli_cpc_timer_stop(&wake->timer);
+  sli_cpc_timer_stop(&wake->timer);
 
-    wake->state = SLI_CPC_SLEEPY_REMOTE_STATE_AWAKE;
-    sli_cpc_bus_signal_event(bus);
-  }
+  wake->state = SLI_CPC_SLEEPY_REMOTE_STATE_AWAKE;
+  MCU_EXIT_ATOMIC();
+  sli_cpc_bus_signal_event(bus);
 }
 #endif

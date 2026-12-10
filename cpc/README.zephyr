@@ -1,0 +1,19 @@
+SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+SPDX-License-Identifier: Apache-2.0
+
+Origin: CPC-NG
+URL: https://github.com/SiliconLabsSoftware/greybus-mcu
+Revision: 256c09d403da8554a3bf843c498d1b3d3e9f87ca
+License: Zlib
+
+The primary-role core headers and sources are imported from inc/ and src/.
+The Silicon Labs hardware drivers and platform port are not included.
+Zephyr supplies its port in modules/hal_silabs/cpc/.
+
+Local adaptations:
+- Remove Silicon Labs-only generated and CMSIS-common header dependencies.
+- Include configuration and dependencies explicitly.
+- Select kernel support with SL_CPC_KERNEL_PRESENT.
+- Request priority inheritance for CMSIS mutexes.
+- Correct the runtime-PM panic format.
+- Serialize wake confirmation with the retry timer interrupt.
