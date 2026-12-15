@@ -2142,7 +2142,7 @@ sl_psram_return_type_t sl_si91x_psram_sleep(void)
  * Exit PSRAM device from sleep
  ******************************************************************************/
 SL_CODE_CLASSIFY(SL_CODE_COMPONENT_PSRAM_CORE, SL_CODE_CLASS_TIME_CRITICAL)
-sl_psram_return_type_t sl_si91x_psram_wakeup(void)
+__WEAK sl_psram_return_type_t sl_si91x_psram_wakeup(void)
 {
 
   qspi_reg_t *qspi_reg = (qspi_reg_t *)M4_QSPI_2_BASE_ADDRESS;

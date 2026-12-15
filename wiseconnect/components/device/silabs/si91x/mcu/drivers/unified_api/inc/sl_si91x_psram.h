@@ -474,6 +474,8 @@ sl_psram_return_type_t sl_si91x_psram_sleep(void);
  *   - PSRAM_FAILURE: Wakeup failed
  * 
  * @note This function call re-initializes the PSRAM device after the wakeup sequence.
+ * @note The default implementation is weak and may be overridden by the
+ * platform.
  ******************************************************************************/
 sl_psram_return_type_t sl_si91x_psram_wakeup(void);
 
